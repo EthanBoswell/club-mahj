@@ -16,8 +16,10 @@ export default async function ManageSeason({ params, searchParams }: { params: P
   await requireAdmin(`/admin/ladder/${id}`);
   const { msg, error } = await searchParams;
   const store = getLadderStore();
-  const season = store ? await store.getSeason(id) : null;
-  if (!store || !season) notFound();
+  if (!store) notFound();
+  // A malformed id or a missing table would otherwise throw; treat both as "not found".
+  const season = await store.getSeason(id).catch(() => null);
+  if (!season) notFound();
   const sessions = await store.sessions(id);
   const today = clubDate(new Date());
   const phase = seasonPhase(season, today);

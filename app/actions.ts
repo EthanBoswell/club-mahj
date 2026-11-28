@@ -113,10 +113,16 @@ export async function logLadderScores(formData: FormData) {
   if (!store) return fail(back, "The ladder isn't switched on yet.");
   const game = await getGame(id);
   if (!game) return fail("/calendar", "That table was not found.");
-  const r = await logScores(store, {
-    id: game.id, sessionId: game.session_id, status: game.status, startsAt: game.starts_at,
-    playedOn: clubDate(new Date(game.starts_at)), players: game.players,
-  }, user.id, (k) => formData.get(k)?.toString() ?? null, new Date());
+  let r: { ok: boolean; message: string };
+  try {
+    r = await logScores(store, {
+      id: game.id, sessionId: game.session_id, status: game.status, startsAt: game.starts_at,
+      playedOn: clubDate(new Date(game.starts_at)), players: game.players,
+    }, user.id, (k) => formData.get(k)?.toString() ?? null, new Date());
+  } catch (e) {
+    console.error("logging scores failed:", e);
+    r = { ok: false, message: "Your scores couldn't be saved. Please try again, or let the club know." };
+  }
   if (!r.ok) return fail(back, r.message);
   revalidatePath("/ladder");
   revalidatePath(back);

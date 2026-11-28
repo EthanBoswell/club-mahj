@@ -54,9 +54,10 @@ export default async function GamePage({ params, searchParams }: { params: Promi
   // Ladder: once a full calendar table has been played, one of its players logs the 4 games.
   const ladder = getLadderStore();
   const playedOn = clubDate(new Date(game.starts_at));
-  const seasons = ladder && fromCalendar ? await ladder.seasons() : [];
+  // A missing ladder table (SQL not run yet) must not break the table page.
+  const seasons = ladder && fromCalendar ? await ladder.seasons().catch(() => []) : [];
   const ladderSeason = seasonFor(seasons, playedOn);
-  const logged = ladder && ladderSeason ? await ladder.sessionForGame(game.id) : null;
+  const logged = ladder && ladderSeason ? await ladder.sessionForGame(game.id).catch(() => null) : null;
   const scoring = user && ladderSeason && !logged
     ? canLogScores({
         table: { sessionId: game.session_id, status: game.status, startsAt: game.starts_at, playerIds: game.players.map((p) => p.user_id) },

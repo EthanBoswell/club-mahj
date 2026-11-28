@@ -32,8 +32,14 @@ export async function getLadderView(seasonId?: string, now = new Date()): Promis
     const { season, sessions } = demoLadder(now);
     return { seasons: [season], season, sessions, boards: standings(season, sessions, today), today, preview: true };
   }
-  const seasons = await store.seasons();
-  const season = pickSeason(seasons, today, seasonId);
-  const sessions = season ? await store.sessions(season.id) : [];
-  return { seasons, season, sessions, boards: season ? standings(season, sessions, today) : null, today, preview: false };
+  try {
+    const seasons = await store.seasons();
+    const season = pickSeason(seasons, today, seasonId);
+    const sessions = season ? await store.sessions(season.id) : [];
+    return { seasons, season, sessions, boards: season ? standings(season, sessions, today) : null, today, preview: false };
+  } catch (e) {
+    // Most likely supabase/ladder-seasons.sql hasn't been run yet. Show "no season" rather than an error page.
+    console.error("ladder unavailable:", e);
+    return { seasons: [], season: null, sessions: [], boards: null, today, preview: false };
+  }
 }

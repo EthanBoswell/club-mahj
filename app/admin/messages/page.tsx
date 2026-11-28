@@ -2,6 +2,7 @@ import Link from "next/link";
 import { markMessage } from "@/app/admin/actions";
 import { requireAdmin } from "@/lib/auth";
 import { getContentStore } from "@/lib/content-store";
+import { setupMessage } from "@/lib/setup-hint";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Messages | Club Mahj admin" };
@@ -12,7 +13,8 @@ const fmt = (iso: string) =>
 export default async function Messages() {
   await requireAdmin("/admin/messages");
   const store = getContentStore();
-  const messages = store ? await store.messages() : [];
+  let setupError: string | null = null;
+  const messages = store ? await store.messages().catch((e) => { setupError = setupMessage(e, "content.sql"); return []; }) : [];
   const open = messages.filter((m) => !m.handledAt).length;
 
   return (
@@ -22,6 +24,7 @@ export default async function Messages() {
         <h1 style={{ marginTop: 12 }}><span className="gold-text">Messages</span></h1>
         <p className="lede">From the contact page. {open} waiting. Each one is also emailed to the club, so you can reply from your inbox.</p>
         {!store && <p className="notice notice-error">Add SUPABASE_SERVICE_ROLE_KEY to the site settings to see messages.</p>}
+        {setupError && <p className="notice notice-error" role="alert">{setupError}</p>}
         {messages.length === 0 && <p className="muted">No messages yet.</p>}
         <div className="stack">
           {messages.map((m) => (

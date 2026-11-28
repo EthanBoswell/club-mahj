@@ -5,7 +5,10 @@ import { createClient } from "@/lib/supabase/server";
 import { isConfigured } from "@/lib/supabase/config";
 import { getContentStore } from "@/lib/content-store";
 import { clubInbox, submitContact } from "@/lib/content-service";
-import { getUser } from "@/lib/data";
+import { clubDate } from "@/lib/calendar";
+import { getGame, getUser } from "@/lib/data";
+import { getLadderStore } from "@/lib/ladder-store";
+import { logScores } from "@/lib/ladder-service";
 import { emailConfigured, sendEmail } from "@/lib/email/send";
 import { siteBase } from "@/lib/site";
 
@@ -100,34 +103,24 @@ export async function leaveSeat(formData: FormData) {
 }
 
 // ---------- Ladder ----------
-async function ladderRpc(fn: string, args?: Record<string, unknown>) {
-  const { supabase } = await authed("/ladder");
-  const { error } = await supabase.rpc(fn, args);
+// Any player at a reserved club table logs its 4 games; lib/ladder-service.ts checks the table
+// and works out the points, then writes with the service-role key.
+export async function logLadderScores(formData: FormData) {
+  const id = String(formData.get("game_id"));
+  const back = `/games/${id}`;
+  const { user } = await authed(back);
+  const store = getLadderStore();
+  if (!store) return fail(back, "The ladder isn't switched on yet.");
+  const game = await getGame(id);
+  if (!game) return fail("/calendar", "That table was not found.");
+  const r = await logScores(store, {
+    id: game.id, sessionId: game.session_id, status: game.status, startsAt: game.starts_at,
+    playedOn: clubDate(new Date(game.starts_at)), players: game.players,
+  }, user.id, (k) => formData.get(k)?.toString() ?? null, new Date());
+  if (!r.ok) return fail(back, r.message);
   revalidatePath("/ladder");
-  revalidatePath("/dashboard");
-  if (error) return fail("/ladder", error.message);
-  redirect("/ladder");
-}
-
-export const joinLadder = async () => ladderRpc("join_ladder");
-export const leaveLadder = async () => ladderRpc("leave_ladder");
-export async function challenge(formData: FormData) {
-  return ladderRpc("issue_challenge", { target: String(formData.get("target")), note: String(formData.get("note") ?? "") || null });
-}
-export async function respond(formData: FormData) {
-  return ladderRpc("respond_challenge", { challenge: String(formData.get("id")), accept: formData.get("accept") === "yes" });
-}
-export async function cancelChallenge(formData: FormData) {
-  return ladderRpc("cancel_challenge", { challenge: String(formData.get("id")) });
-}
-export async function reportResult(formData: FormData) {
-  return ladderRpc("report_result", { challenge: String(formData.get("id")), winner: String(formData.get("winner")) });
-}
-export async function confirmResult(formData: FormData) {
-  return ladderRpc("confirm_result", { challenge: String(formData.get("id")) });
-}
-export async function disputeResult(formData: FormData) {
-  return ladderRpc("dispute_result", { challenge: String(formData.get("id")) });
+  revalidatePath(back);
+  redirect(`${back}?scored=1`);
 }
 
 // ---------- Profile ----------

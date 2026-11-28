@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { updateProfile } from "@/app/actions";
-import { getGames, getLadder, getUser } from "@/lib/data";
+import Movement from "@/components/Movement";
+import { getGames, getUser } from "@/lib/data";
+import { getLadderView } from "@/lib/ladder-data";
 import { fmtWhen } from "@/components/GameCard";
 import { STANDING_LABEL, memberStanding } from "@/lib/members";
 import { getMembershipStore } from "@/lib/payments/memberships";
@@ -12,7 +14,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const { error, saved } = await searchParams;
   const user = await getUser();
   if (!user) redirect("/signin?returnTo=/dashboard");
-  const [games, ladder] = await Promise.all([getGames(), getLadder()]);
+  const [games, ladder] = await Promise.all([getGames(), getLadderView()]);
   const p = user.profile;
   const store = getMembershipStore();
   const standing = memberStanding(p?.member_status, store ? await store.get(user.id) : null, new Date());
@@ -23,7 +25,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     expired: "Your membership has lapsed. Renew any time.",
   };
   const myGames = games.filter((g) => g.players.some((pl) => pl.user_id === user.id));
-  const mine = ladder.find((r) => r.user_id === user.id);
+  const mine = ladder.boards?.points.find((r) => r.userId === user.id);
 
   return (
     <section className="section">
@@ -37,8 +39,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="grid grid-3" style={{ margin: "24px 0" }}>
           <div className="tile tile-gold">
             <h3>Ladder</h3>
-            {mine ? <p>Rank <strong>#{mine.rank}</strong> · {mine.wins}W {mine.losses}L</p> : <p className="muted">You are not on the ladder yet.</p>}
-            <Link href="/ladder">{mine ? "Open ladder →" : "Join the ladder →"}</Link>
+            {mine ? (
+              <p>Rank <strong>#{mine.rank}</strong> of {ladder.boards!.points.length} · {mine.total > 0 ? "+" : ""}{mine.total} pts {ladder.boards!.week > 1 && <Movement moved={mine.moved} />}</p>
+            ) : (
+              <p className="muted">{ladder.season ? `You haven't logged a session in ${ladder.season.name} yet. Reserve a table and play four games to get on the board.` : "The next ladder season is coming soon."}</p>
+            )}
+            <Link href="/ladder">See the standings →</Link>
           </div>
           <div className="tile tile-pink">
             <h3>Your tables</h3>

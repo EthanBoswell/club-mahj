@@ -12,6 +12,10 @@ import { getCalendarStore } from "@/lib/calendar-store";
 import { getContentStore } from "@/lib/content-store";
 import { uploadFlyer } from "@/lib/content-service";
 import { addSessions, cancelSessions, editSession, restoreSession } from "@/lib/calendar-service";
+import { clubDate } from "@/lib/calendar";
+import type { SeasonForm } from "@/lib/ladder";
+import { getLadderStore } from "@/lib/ladder-store";
+import { createSeason, editSeason, endSeason, fixScores, reopenSeason, removeScores } from "@/lib/ladder-service";
 
 const back = (path: string, r: Result): never =>
   redirect(`${path}?${r.ok ? "msg" : "error"}=${encodeURIComponent(r.message)}`);
@@ -172,4 +176,79 @@ export async function markMessage(formData: FormData) {
   await store.setHandled(String(formData.get("id")), formData.get("handled") === "yes");
   revalidatePath(MESSAGES);
   redirect(MESSAGES);
+}
+
+// ---------- Ladder ----------
+const LADDER = "/admin/ladder";
+
+async function ladderStore(path: string) {
+  const user = await requireAdmin(path);
+  const store = getLadderStore();
+  if (!store) return back(path, { ok: false, message: "Add SUPABASE_SERVICE_ROLE_KEY to turn on the ladder." });
+  return { store, adminId: user.id };
+}
+
+const seasonForm = (f: FormData): SeasonForm => ({
+  name: String(f.get("name") ?? ""), startsOn: String(f.get("starts_on") ?? ""), weeks: String(f.get("weeks") ?? ""),
+  bestPerWeek: String(f.get("best_per_week") ?? ""), minForAverage: String(f.get("min_for_average") ?? ""),
+});
+
+function ladderChanged(id?: string) {
+  revalidatePath("/ladder");
+  revalidatePath("/");
+  revalidatePath(LADDER);
+  if (id) revalidatePath(`${LADDER}/${id}`);
+}
+
+export async function addSeason(formData: FormData) {
+  const { store, adminId } = await ladderStore(LADDER);
+  const r = await createSeason(store, seasonForm(formData), adminId);
+  ladderChanged();
+  if (r.ok && r.id) redirect(`${LADDER}/${r.id}?msg=${encodeURIComponent(r.message)}`);
+  back(LADDER, r);
+}
+
+export async function updateSeason(formData: FormData) {
+  const id = String(formData.get("id"));
+  const path = `${LADDER}/${id}`;
+  const { store } = await ladderStore(path);
+  const r = await editSeason(store, id, seasonForm(formData));
+  ladderChanged(id);
+  back(path, r);
+}
+
+export async function closeSeason(formData: FormData) {
+  const id = String(formData.get("id"));
+  const path = `${LADDER}/${id}`;
+  const { store } = await ladderStore(path);
+  const r = await endSeason(store, id, clubDate(new Date()));
+  ladderChanged(id);
+  back(path, r);
+}
+
+export async function openSeason(formData: FormData) {
+  const id = String(formData.get("id"));
+  const path = `${LADDER}/${id}`;
+  const { store } = await ladderStore(path);
+  const r = await reopenSeason(store, id);
+  ladderChanged(id);
+  back(path, r);
+}
+
+export async function fixLadderScores(formData: FormData) {
+  const season = String(formData.get("season_id"));
+  const path = `${LADDER}/${season}`;
+  const { store, adminId } = await ladderStore(path);
+  const r = await fixScores(store, String(formData.get("session_id")), (k) => formData.get(k)?.toString() ?? null, adminId);
+  ladderChanged(season);
+  back(path, r);
+}
+
+export async function removeLadderScores(formData: FormData) {
+  const season = String(formData.get("season_id"));
+  const path = `${LADDER}/${season}`;
+  const { store } = await ladderStore(path);
+  const r = await removeScores(store, String(formData.get("session_id")));
+  ladderChanged(season);
+  back(path, r);
 }

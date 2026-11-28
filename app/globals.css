@@ -210,3 +210,22 @@ details.admin-tools[open] { display: grid; gap: 8px; }
 .flyers { margin: 0 0 28px; }
 .flyer { display: block; margin: 0; border-radius: 14px; overflow: hidden; border: 1.5px solid var(--line); box-shadow: var(--shadow); background: var(--paper); }
 .flyer-img { display: block; width: 100%; height: auto; max-height: 520px; object-fit: contain; background: var(--marble); border-radius: 10px; }
+
+/* ladder seasons */
+.ladder-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 28px; align-items: start; padding-bottom: 40px; }
+.move { display: inline-block; min-width: 44px; text-align: center; font-size: 0.82rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.move-up { color: var(--jade); }
+.move-down { color: #b4232f; }
+.move-new { color: var(--gold-deep); text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.72rem; }
+.pts-up { color: var(--jade); font-weight: 700; }
+.pts-down { color: #b4232f; }
+.score-game { border: 1.5px solid var(--line); border-radius: 14px; padding: 12px 16px 16px; margin: 0; display: grid; grid-template-columns: 1fr 120px 1fr auto; gap: 12px; align-items: end; }
+.score-game legend { font-weight: 700; padding: 0 6px; }
+label.check { display: flex; gap: 8px; align-items: center; padding-bottom: 10px; }
+@media (max-width: 860px) {
+  .ladder-layout { grid-template-columns: 1fr; }
+  .score-game { grid-template-columns: 1fr 1fr; }
+  .board .rung { grid-template-columns: 48px 1fr auto; row-gap: 2px; }
+  .board .rung .record { grid-column: 3; text-align: right; }
+  .board .rung .actions { grid-column: 3; justify-content: flex-end; }
+}

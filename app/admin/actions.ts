@@ -8,6 +8,8 @@ import { emailConfigured, sendEmail } from "@/lib/email/send";
 import { approvalEmail } from "@/lib/email/templates";
 import { getMembershipStore } from "@/lib/payments/memberships";
 import { parseClubLocal } from "@/lib/time";
+import { getCalendarStore } from "@/lib/calendar-store";
+import { addSessions, cancelSessions, editSession, restoreSession } from "@/lib/calendar-service";
 
 const back = (path: string, r: Result): never =>
   redirect(`${path}?${r.ok ? "msg" : "error"}=${encodeURIComponent(r.message)}`);
@@ -71,4 +73,60 @@ export async function updateSale(formData: FormData) {
   revalidatePath(PRICING);
   revalidatePath("/membership");
   back(PRICING, r);
+}
+
+// ---------- Calendar ----------
+const CALENDAR = "/admin/calendar";
+
+async function calendarSetup(path: string) {
+  const user = await requireAdmin(path);
+  const store = getCalendarStore();
+  if (!store) return back(path, { ok: false, message: "Add SUPABASE_SERVICE_ROLE_KEY to turn on the calendar." });
+  return { adminId: user.id, store };
+}
+
+const sessionForm = (f: FormData) => ({
+  kind: String(f.get("kind") ?? ""), title: String(f.get("title") ?? ""), date: String(f.get("date") ?? ""),
+  start: String(f.get("start") ?? ""), end: String(f.get("end") ?? ""), tables: String(f.get("tables") ?? ""),
+  productId: String(f.get("productId") ?? ""), details: String(f.get("details") ?? ""), repeatWeeks: String(f.get("repeatWeeks") ?? "1"),
+});
+
+const weekPath = (date: string) => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? `${CALENDAR}?week=${date}&` : `${CALENDAR}?`);
+const backTo = (url: string, r: { ok: boolean; message: string }): never =>
+  redirect(`${url}${r.ok ? "msg" : "error"}=${encodeURIComponent(r.message)}`);
+
+export async function addCalendarSessions(formData: FormData) {
+  const { adminId, store } = await calendarSetup(CALENDAR);
+  const form = sessionForm(formData);
+  const r = await addSessions(store, form, adminId);
+  revalidatePath(CALENDAR);
+  revalidatePath("/calendar");
+  backTo(weekPath(form.date), r);
+}
+
+export async function editCalendarSession(formData: FormData) {
+  const id = String(formData.get("id"));
+  const { store } = await calendarSetup(`${CALENDAR}/${id}`);
+  const form = sessionForm(formData);
+  const r = await editSession(store, id, form);
+  revalidatePath(CALENDAR);
+  revalidatePath("/calendar");
+  if (!r.ok) backTo(`${CALENDAR}/${id}?`, r);
+  backTo(weekPath(form.date), r);
+}
+
+export async function cancelCalendarSession(formData: FormData) {
+  const { store } = await calendarSetup(CALENDAR);
+  const r = await cancelSessions(store, String(formData.get("id")), formData.get("later") === "yes");
+  revalidatePath(CALENDAR);
+  revalidatePath("/calendar");
+  backTo(weekPath(String(formData.get("week") ?? "")), r);
+}
+
+export async function restoreCalendarSession(formData: FormData) {
+  const { store } = await calendarSetup(CALENDAR);
+  const r = await restoreSession(store, String(formData.get("id")));
+  revalidatePath(CALENDAR);
+  revalidatePath("/calendar");
+  backTo(weekPath(String(formData.get("week") ?? "")), r);
 }

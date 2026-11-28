@@ -90,7 +90,7 @@ export function demoSessions(now: Date): Session[] {
     { ...base, id: "demo-s1", kind: "open_play", title: "Open play", tables: 4, ...at(1, "18:00", "21:00") },
     { ...base, id: "demo-s2", kind: "lesson", title: "Mahjong 101", tables: 1, productId: "mahj-101", details: "Bring a notebook. Tiles and cards provided.", ...at(2, "10:00", "11:30") },
     { ...base, id: "demo-s3", kind: "open_play", title: "Open play", tables: 3, ...at(2, "12:00", "16:00") },
-    { ...base, id: "demo-s4", kind: "set_table", title: "Sunday social", tables: 2, details: "All levels welcome.", ...at(4, "14:00", "17:00") },
+    { ...base, id: "demo-s4", kind: "set_table", title: "Afternoon social", tables: 2, details: "All levels welcome.", ...at(4, "14:00", "17:00") },
     { ...base, id: "demo-s5", kind: "open_play", title: "Open play", tables: 4, ...at(5, "18:00", "21:00") },
   ];
 }

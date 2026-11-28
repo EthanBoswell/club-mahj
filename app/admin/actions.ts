@@ -15,6 +15,7 @@ import { addSessions, cancelSessions, editSession, restoreSession } from "@/lib/
 import { clubDate } from "@/lib/calendar";
 import type { SeasonForm } from "@/lib/ladder";
 import { getLadderStore } from "@/lib/ladder-store";
+import { setupMessage } from "@/lib/setup-hint";
 import { createSeason, editSeason, endSeason, fixScores, reopenSeason, removeScores } from "@/lib/ladder-service";
 
 const back = (path: string, r: Result): never =>
@@ -155,6 +156,9 @@ export async function addFlyer(formData: FormData) {
   const r = await uploadFlyer(store, adminId, {
     title: String(formData.get("title") ?? ""), link: String(formData.get("link") ?? ""), bytes,
     showFrom: startOfDay(formData.get("from") || null), showUntil: endOfDay(formData.get("until") || null),
+  }).catch((e): Result => {
+    console.error("flyer upload failed:", e);
+    return { ok: false, message: setupMessage(e, "content.sql") };
   });
   revalidatePath(FLYERS);
   revalidatePath("/");
@@ -164,11 +168,13 @@ export async function addFlyer(formData: FormData) {
 
 export async function removeFlyer(formData: FormData) {
   const { store } = await contentSetup(FLYERS);
-  await store.removeFlyer(String(formData.get("id")));
+  const r = await store.removeFlyer(String(formData.get("id")))
+    .then((): Result => ({ ok: true, message: "Flyer removed." }))
+    .catch((e): Result => ({ ok: false, message: setupMessage(e, "content.sql") }));
   revalidatePath(FLYERS);
   revalidatePath("/");
   revalidatePath("/calendar");
-  back(FLYERS, { ok: true, message: "Flyer removed." });
+  back(FLYERS, r);
 }
 
 export async function markMessage(formData: FormData) {
@@ -193,6 +199,11 @@ const seasonForm = (f: FormData): SeasonForm => ({
   bestPerWeek: String(f.get("best_per_week") ?? ""), minForAverage: String(f.get("min_for_average") ?? ""),
 });
 
+const ladderFailed = (e: unknown): Result & { id?: string } => {
+  console.error("ladder change failed:", e);
+  return { ok: false, message: setupMessage(e, "ladder-seasons.sql") };
+};
+
 function ladderChanged(id?: string) {
   revalidatePath("/ladder");
   revalidatePath("/");
@@ -202,7 +213,7 @@ function ladderChanged(id?: string) {
 
 export async function addSeason(formData: FormData) {
   const { store, adminId } = await ladderStore(LADDER);
-  const r = await createSeason(store, seasonForm(formData), adminId);
+  const r = await createSeason(store, seasonForm(formData), adminId).catch(ladderFailed);
   ladderChanged();
   if (r.ok && r.id) redirect(`${LADDER}/${r.id}?msg=${encodeURIComponent(r.message)}`);
   back(LADDER, r);
@@ -212,7 +223,7 @@ export async function updateSeason(formData: FormData) {
   const id = String(formData.get("id"));
   const path = `${LADDER}/${id}`;
   const { store } = await ladderStore(path);
-  const r = await editSeason(store, id, seasonForm(formData));
+  const r = await editSeason(store, id, seasonForm(formData)).catch(ladderFailed);
   ladderChanged(id);
   back(path, r);
 }
@@ -221,7 +232,7 @@ export async function closeSeason(formData: FormData) {
   const id = String(formData.get("id"));
   const path = `${LADDER}/${id}`;
   const { store } = await ladderStore(path);
-  const r = await endSeason(store, id, clubDate(new Date()));
+  const r = await endSeason(store, id, clubDate(new Date())).catch(ladderFailed);
   ladderChanged(id);
   back(path, r);
 }
@@ -230,7 +241,7 @@ export async function openSeason(formData: FormData) {
   const id = String(formData.get("id"));
   const path = `${LADDER}/${id}`;
   const { store } = await ladderStore(path);
-  const r = await reopenSeason(store, id);
+  const r = await reopenSeason(store, id).catch(ladderFailed);
   ladderChanged(id);
   back(path, r);
 }
@@ -239,7 +250,7 @@ export async function fixLadderScores(formData: FormData) {
   const season = String(formData.get("season_id"));
   const path = `${LADDER}/${season}`;
   const { store, adminId } = await ladderStore(path);
-  const r = await fixScores(store, String(formData.get("session_id")), (k) => formData.get(k)?.toString() ?? null, adminId);
+  const r = await fixScores(store, String(formData.get("session_id")), (k) => formData.get(k)?.toString() ?? null, adminId).catch(ladderFailed);
   ladderChanged(season);
   back(path, r);
 }
@@ -248,7 +259,7 @@ export async function removeLadderScores(formData: FormData) {
   const season = String(formData.get("season_id"));
   const path = `${LADDER}/${season}`;
   const { store } = await ladderStore(path);
-  const r = await removeScores(store, String(formData.get("session_id")));
+  const r = await removeScores(store, String(formData.get("session_id"))).catch(ladderFailed);
   ladderChanged(season);
   back(path, r);
 }

@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { addFlyer, removeFlyer } from "@/app/admin/actions";
+import FlyerPicker from "@/components/FlyerPicker";
 import { requireAdmin } from "@/lib/auth";
 import { getContentStore } from "@/lib/content-store";
 import { currentFlyers } from "@/lib/flyers";
+import { setupMessage } from "@/lib/setup-hint";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Flyers | Club Mahj admin" };
@@ -14,7 +16,8 @@ export default async function Flyers({ searchParams }: { searchParams: Promise<{
   await requireAdmin("/admin/flyers");
   const { msg, error } = await searchParams;
   const store = getContentStore();
-  const flyers = store ? await store.flyers() : [];
+  let setupError: string | null = null;
+  const flyers = store ? await store.flyers().catch((e) => { setupError = setupMessage(e, "content.sql"); return []; }) : [];
   const live = new Set(currentFlyers(flyers, new Date()).map((f) => f.id));
 
   return (
@@ -22,15 +25,16 @@ export default async function Flyers({ searchParams }: { searchParams: Promise<{
       <div className="wrap">
         <Link href="/admin" className="small">← Admin</Link>
         <h1 style={{ marginTop: 12 }}><span className="gold-text">Flyers</span></h1>
-        <p className="lede">Upload a picture of a flyer (JPEG, PNG or WebP, up to 4 MB). It shows on the home page and the club calendar between the dates you pick.</p>
+        <p className="lede">Upload a picture of a flyer (a photo or JPEG, PNG or WebP; big phone photos are shrunk automatically). It shows on the home page and the club calendar between the dates you pick.</p>
         {!store && <p className="notice notice-error">Add SUPABASE_SERVICE_ROLE_KEY to the site settings to turn on flyers.</p>}
+        {setupError && <p className="notice notice-error" role="alert">{setupError}</p>}
         {msg && <p className="notice notice-info" role="status">{msg}</p>}
         {error && <p className="notice notice-error" role="alert">{error}</p>}
 
         <div className="card" style={{ margin: "20px 0" }}>
           <form className="stack" action={addFlyer}>
             <div className="row-2">
-              <label>Flyer picture<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required /></label>
+              <FlyerPicker />
               <label>Title<input name="title" required maxLength={100} placeholder="Holiday mahjong party" /></label>
             </div>
             <label>Link when tapped (optional)<input name="link" placeholder="/calendar or https://…" /></label>

@@ -9,7 +9,7 @@ export default function Footer() {
         </div>
         <div className="actions">
           <Link href="/academy">Academy</Link>
-          <Link href="/games">Open games</Link>
+          <Link href="/calendar">Calendar</Link>
           <Link href="/ladder">Ladder</Link>
           <Link href="/join">Join</Link>
         </div>

@@ -21,6 +21,9 @@ update public.profiles set is_admin = true, member_status = 'approved'
 
 A member is someone an admin has approved **and** who has paid for the current month (the 3 grace days count). At `/admin` the admin approves applications (the person gets an email with a link to pay), gives free months or sets a paid-through date (for comps, or people who paid another way; every change is logged with who and why), and runs a sale price for a set time. The admin tools need `SUPABASE_SERVICE_ROLE_KEY`.
 
+## Club calendar
+Run `supabase/calendar.sql` in the SQL Editor (after `admin.sql`). At `/admin/calendar` the admin publishes open play, club tables, and lessons or classes, once or weekly for up to 26 weeks, and can edit, cancel or restore them. The club has 4 tables, and sessions at the same time can't use more than that between them. Everyone sees the calendar at `/calendar` (Eastern time); lessons linked to an Academy course get a Book button.
+
 ## What is in it
 - `/join`, `/signin`, `/dashboard`: accounts and member profile (level, style, city)
 - `/games`, `/games/new`, `/games/[id]`: public open invites; members post, take and release seats (4-seat cap enforced in the database)

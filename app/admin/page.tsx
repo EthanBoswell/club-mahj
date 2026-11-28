@@ -34,8 +34,13 @@ export default async function AdminHome() {
             <Link href="/admin/pricing">Set a sale →</Link>
           </div>
           <div className="tile tile-pink">
+            <h3>Club calendar</h3>
+            <p className="muted small">Publish open play, club tables, lessons and classes, once or every week.</p>
+            <Link href="/admin/calendar">Open the calendar →</Link>
+          </div>
+          <div className="tile">
             <h3>Coming next</h3>
-            <p className="muted small">The club calendar, table reservations, flyers and ladder seasons will be added here.</p>
+            <p className="muted small">Table reservations and invite links, flyers, and ladder seasons will be added here.</p>
           </div>
         </div>
       </div>

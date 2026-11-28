@@ -101,3 +101,43 @@ export function setPaidThrough(existing: Membership | null, userId: string, now:
     graceRemindedFor: existing?.graceRemindedFor ?? null,
   };
 }
+
+// ---------- Who needs to pay ----------
+
+const TZ = "America/New_York";
+/** "2026-12" for a moment, in club time. */
+export function clubMonth(d: Date): string {
+  return d.toLocaleDateString("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit" });
+}
+
+export type PaymentRow<P> = { person: P; membership: Membership | null; standing: Standing; reason: "never_paid" | "overdue" | "due" };
+
+/**
+ * The admin's monthly list: approved people whose paid month ends in the given month (club time),
+ * plus, when looking at the current month, approved people who have never paid or are already overdue.
+ * Sorted by the date their month ends, earliest first.
+ */
+export function paymentsDue<P extends { id: string; status: MemberStatus }>(
+  people: P[], memberships: Map<string, Membership>, month: string, now: Date,
+): PaymentRow<P>[] {
+  const thisMonth = month === clubMonth(now);
+  const rows: PaymentRow<P>[] = [];
+  for (const person of people) {
+    if (person.status !== "approved") continue;
+    const m = memberships.get(person.id) ?? null;
+    const standing = memberStanding(person.status, m, now);
+    const ends = m ? clubMonth(new Date(m.paidThrough)) : null;
+    if (!m) { if (thisMonth) rows.push({ person, membership: m, standing, reason: "never_paid" }); continue; }
+    if (ends === month) rows.push({ person, membership: m, standing, reason: standing.kind === "active" ? "due" : "overdue" });
+    else if (thisMonth && ends! < month && (standing.kind === "grace" || standing.kind === "expired")) rows.push({ person, membership: m, standing, reason: "overdue" });
+  }
+  const when = (r: PaymentRow<P>) => (r.membership ? new Date(r.membership.paidThrough).getTime() : -Infinity);
+  return rows.sort((a, b) => when(a) - when(b));
+}
+
+/** The month before and after "2026-12", for the admin's month arrows. */
+export function shiftMonth(month: string, by: number): string {
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + by, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}

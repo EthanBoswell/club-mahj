@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_SETTINGS, currentSale, grantMonths, isMember, memberStanding, membershipProductAt, parseSale, setPaidThrough } from "@/lib/members";
+import { NO_SETTINGS, currentSale, grantMonths, isMember, memberStanding, membershipProductAt, parseSale, paymentsDue, setPaidThrough, shiftMonth } from "@/lib/members";
 import { NOW, day, member } from "./membership-helpers";
 
 describe("memberStanding", () => {
@@ -69,5 +69,41 @@ describe("fee waivers", () => {
     const m = setPaidThrough(member({ remindersEnabled: false }), "u1", NOW, new Date("2026-06-01T03:59:59.000Z"));
     expect(m).toMatchObject({ paidThrough: "2026-06-01T03:59:59.000Z", remindersEnabled: false, startedAt: "2026-01-10T12:00:00.000Z" });
     expect(() => setPaidThrough(null, "u1", NOW, new Date("2029-01-01"))).toThrow(/two years/);
+  });
+});
+
+describe("who needs to pay", () => {
+  // NOW is 2026-03-10.
+  const people = [
+    { id: "never", status: "approved" as const },
+    { id: "due", status: "approved" as const },
+    { id: "later", status: "approved" as const },
+    { id: "overdue", status: "approved" as const },
+    { id: "pending", status: "pending" as const },
+  ];
+  const paid = new Map([
+    ["due", member({ userId: "due", paidThrough: "2026-03-20T12:00:00.000Z" })],
+    ["later", member({ userId: "later", paidThrough: "2026-04-05T12:00:00.000Z" })],
+    ["overdue", member({ userId: "overdue", paidThrough: "2026-02-20T12:00:00.000Z" })],
+    ["pending", member({ userId: "pending", paidThrough: "2026-03-15T12:00:00.000Z" })],
+  ]);
+
+  it("this month: never paid, overdue, then due by date; skips people not approved", () => {
+    const rows = paymentsDue(people, paid, "2026-03", NOW);
+    expect(rows.map((r) => [r.person.id, r.reason])).toEqual([["never", "never_paid"], ["overdue", "overdue"], ["due", "due"]]);
+  });
+
+  it("next month: only people whose month ends then", () => {
+    expect(paymentsDue(people, paid, "2026-04", NOW).map((r) => r.person.id)).toEqual(["later"]);
+  });
+
+  it("uses club time for the month a payment falls in", () => {
+    const edge = new Map([["due", member({ userId: "due", paidThrough: "2026-04-01T02:00:00.000Z" })]]); // Mar 31, 10 PM Eastern
+    expect(paymentsDue([{ id: "due", status: "approved" }], edge, "2026-03", NOW).map((r) => r.person.id)).toEqual(["due"]);
+  });
+
+  it("steps months across a year", () => {
+    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
+    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
   });
 });

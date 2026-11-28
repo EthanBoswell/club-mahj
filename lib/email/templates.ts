@@ -33,3 +33,19 @@ export const renewalEmail: ReminderTemplate = ({ kind, name, paidThrough, access
     `<p style="color:#6b6b6b;font-size:13px">You can turn these reminders off any time on that page.</p>`;
   return { subject, text, html };
 };
+
+/** Sent when an admin approves someone. Their membership starts once they pay. */
+export function approvalEmail({ name }: { name?: string }) {
+  const url = membershipUrl();
+  const price = formatPrice(MEMBERSHIP_PRODUCT.priceCents);
+  const hello = name ? `Hi ${name},` : "Hi,";
+  const lines = [
+    "Good news: you've been approved to join Club Mahj.",
+    `Your membership starts as soon as you pay for your first month (${price} a month, or the sale price if one is running). It does not renew by itself.`,
+  ];
+  const text = [hello, "", ...lines, "", `Pay here: ${url}`].join("\n");
+  const html =
+    `<p>${escape(hello)}</p>` + lines.map((l) => `<p>${escape(l)}</p>`).join("") +
+    `<p><a href="${escape(url)}">Start your membership</a></p>`;
+  return { subject: "You're approved to join Club Mahj", text, html };
+}

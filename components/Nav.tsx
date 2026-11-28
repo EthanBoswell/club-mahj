@@ -17,6 +17,7 @@ export default async function Nav() {
           {user ? (
             <>
               <Link className="link" href="/dashboard">My Club</Link>
+              {user.profile?.is_admin && <Link className="link" href="/admin">Admin</Link>}
               <form action="/auth/signout" method="post" className="inline-form">
                 <button className="btn btn-ghost btn-sm" type="submit">Sign out</button>
               </form>

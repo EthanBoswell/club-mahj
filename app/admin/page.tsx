@@ -1,0 +1,39 @@
+import Link from "next/link";
+import { requireAdmin } from "@/lib/auth";
+import { getAdminStore } from "@/lib/admin/store";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Admin | Club Mahj" };
+
+export default async function AdminHome() {
+  await requireAdmin("/admin");
+  const store = getAdminStore();
+  const pending = store ? (await store.listMembers()).filter((m) => m.status === "pending").length : 0;
+
+  return (
+    <section className="section">
+      <div className="wrap">
+        <span className="eyebrow">Club admin</span>
+        <h1><span className="gold-text">Admin</span></h1>
+        {!store && <p className="notice notice-error">Add SUPABASE_SERVICE_ROLE_KEY to the site settings to turn on the admin tools.</p>}
+        <div className="grid grid-3" style={{ margin: "24px 0" }}>
+          <div className="tile tile-pink">
+            <h3>Members</h3>
+            <p className="muted">{pending > 0 ? `${pending} application${pending > 1 ? "s" : ""} waiting for approval.` : "No applications waiting."}</p>
+            <p className="muted small">Approve applications, give free months, and fix paid-through dates.</p>
+            <Link href="/admin/members">Manage members →</Link>
+          </div>
+          <div className="tile tile-gold">
+            <h3>Membership price</h3>
+            <p className="muted small">Run a sale price for a set time. Everyone who pays during the sale gets it.</p>
+            <Link href="/admin/pricing">Set a sale →</Link>
+          </div>
+          <div className="tile">
+            <h3>Coming next</h3>
+            <p className="muted small">The club calendar, table reservations, flyers and ladder seasons will be added here.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

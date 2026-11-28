@@ -9,8 +9,8 @@ export default function Join() {
         <div className="narrow">
           <span className="eyebrow">Membership</span>
           <h1><span className="gold-text">Join Club Mahj</span></h1>
-          <p className="lede">Free to join. Your profile helps hosts seat you at the right table.</p>
-          <div className="card"><AuthForm mode="join" returnTo="/dashboard" /></div>
+          <p className="lede">Apply below. Club Mahj approves every new member, and once you are approved, membership is $50 a month. Your profile helps us seat you at the right table.</p>
+          <div className="card"><AuthForm mode="join" returnTo="/membership" /></div>
         </div>
       </section>
     </>

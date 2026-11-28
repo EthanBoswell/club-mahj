@@ -11,6 +11,16 @@ Next.js + Supabase site for a mahjong club: member sign-up, public open-game inv
 
 Without the env vars the site runs in **preview mode** with sample data, handy for showing the client.
 
+## Admin and member approval
+Run `supabase/admin.sql` in the SQL Editor (after `payments.sql` and `membership.sql`). Everyone already signed up is approved; new sign-ups wait for an admin. Then make the first admin:
+
+```sql
+update public.profiles set is_admin = true, member_status = 'approved'
+ where id = (select id from auth.users where email = 'owner@example.com');
+```
+
+A member is someone an admin has approved **and** who has paid for the current month (the 3 grace days count). At `/admin` the admin approves applications (the person gets an email with a link to pay), gives free months or sets a paid-through date (for comps, or people who paid another way; every change is logged with who and why), and runs a sale price for a set time. The admin tools need `SUPABASE_SERVICE_ROLE_KEY`.
+
 ## What is in it
 - `/join`, `/signin`, `/dashboard`: accounts and member profile (level, style, city)
 - `/games`, `/games/new`, `/games/[id]`: public open invites; members post, take and release seats (4-seat cap enforced in the database)

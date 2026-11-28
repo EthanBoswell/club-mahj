@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { getUser } from "@/lib/data";
 import { GRACE_DAYS, REMIND_DAYS, membershipState } from "@/lib/payments/membership-service";
 import { MEMBERSHIP_PRODUCT, formatPrice } from "@/lib/payments/catalog";
+import { getClubSettings } from "@/lib/admin/store";
+import { currentSale, memberStanding } from "@/lib/members";
 import { cloverConfig } from "@/lib/payments/clover";
 import { getMembershipStore } from "@/lib/payments/memberships";
 import { getOrderStore } from "@/lib/payments/orders";
@@ -19,8 +21,12 @@ export default async function MembershipPage({ searchParams }: { searchParams: P
   const store = getMembershipStore();
   const enabled = Boolean(store && getOrderStore() && cloverConfig());
   const membership = store ? await store.get(user.id) : null;
-  const state = membershipState(membership, new Date());
-  const price = formatPrice(MEMBERSHIP_PRODUCT.priceCents);
+  const now = new Date();
+  const state = membershipState(membership, now);
+  const standing = memberStanding(user.profile?.member_status, membership, now);
+  const sale = currentSale(await getClubSettings(), now);
+  const regular = formatPrice(MEMBERSHIP_PRODUCT.priceCents);
+  const price = sale ? formatPrice(sale.priceCents) : regular;
 
   const renew = (label: string) => (
     <form action="/api/membership/renew" method="post">
@@ -33,14 +39,31 @@ export default async function MembershipPage({ searchParams }: { searchParams: P
       <div className="narrow">
         <span className="eyebrow">Club Mahj membership</span>
         <h1><span className="gold-text">{price}/month</span></h1>
+        {sale && (
+          <p className="notice notice-info">
+            {sale.label ?? "Sale"}: {price} instead of {regular}
+            {sale.endsAt ? ` until ${sale.endsAt.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "America/New_York" })}` : ""}.
+          </p>
+        )}
         {checkout === "error" && <p className="notice notice-error" role="alert">We could not start your payment just now. Please try again in a moment.</p>}
 
-        {!enabled ? (
+        {standing.kind === "pending" ? (
+          <div className="card" style={{ display: "grid", gap: 12 }}>
+            <h3 style={{ margin: 0 }}>Your application is in</h3>
+            <p style={{ margin: 0 }}>Club Mahj approves every new member. We will email you as soon as you are approved, with a link to pay for your first month.</p>
+          </div>
+        ) : standing.kind === "rejected" ? (
+          <div className="card" style={{ display: "grid", gap: 12 }}>
+            <h3 style={{ margin: 0 }}>Membership not approved</h3>
+            <p style={{ margin: 0 }}>Your application was not approved. If you think this is a mistake, please get in touch with the club.</p>
+          </div>
+        ) : !enabled ? (
           <p className="notice notice-info">Online membership payments are not switched on yet. Please check back soon.</p>
         ) : (
           <div className="card" style={{ display: "grid", gap: 12 }}>
             {state.kind === "none" && (
               <>
+                <h3 style={{ margin: 0 }}>You're approved</h3>
                 <p className="lede" style={{ margin: 0 }}>Member pricing on Club Mahj events, faster reservations, and private member-hosted tables.</p>
                 <p className="muted small" style={{ margin: 0 }}>Pay {price} for a month. It does not renew by itself: we email you before it ends.</p>
                 {renew(`Pay ${price} and join`)}

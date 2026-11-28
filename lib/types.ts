@@ -15,7 +15,12 @@ export const SKILL_LABEL: Record<string, string> = {
   advanced: "Advanced",
 };
 
-export type Profile = { id: string; display_name: string; city: string | null; skill: string; style: string; bio: string | null };
+export type Profile = {
+  id: string; display_name: string; city: string | null; skill: string; style: string; bio: string | null;
+  is_admin: boolean;
+  /** Added by supabase/admin.sql; missing until that has been run. */
+  member_status?: "pending" | "approved" | "rejected";
+};
 
 export type Game = {
   id: string;

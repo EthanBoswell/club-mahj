@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeStore } from "./helpers";
 import { NOW, day, fakeMembershipStore, member } from "./membership-helpers";
 
-let user: { id: string; email: string } | null = null;
+type TestUser = { id: string; email: string; profile: { member_status: "pending" | "approved" | "rejected" } };
+let user: TestUser | null = null;
+let settings: import("@/lib/members").ClubSettings = { salePriceCents: null, saleLabel: null, saleStartsAt: null, saleEndsAt: null };
 let orders = fakeStore();
 let members = fakeMembershipStore();
 let cloverOn = true;
@@ -11,6 +13,7 @@ const createCheckoutSession = vi.fn();
 const sendEmail = vi.fn();
 
 vi.mock("@/lib/data", () => ({ getUser: async () => user }));
+vi.mock("@/lib/admin/store", () => ({ getClubSettings: async () => settings }));
 vi.mock("@/lib/payments/orders", () => ({ getOrderStore: () => orders }));
 vi.mock("@/lib/payments/memberships", () => ({ getMembershipStore: () => members }));
 vi.mock("@/lib/payments/clover", async () => ({
@@ -25,7 +28,8 @@ import { POST as renew } from "@/app/api/membership/renew/route";
 import { POST as reminders } from "@/app/api/membership/reminders/route";
 
 beforeEach(() => {
-  user = { id: "u1", email: "m@club.example" };
+  user = { id: "u1", email: "m@club.example", profile: { member_status: "approved" } };
+  settings = { salePriceCents: null, saleLabel: null, saleStartsAt: null, saleEndsAt: null };
   orders = fakeStore();
   members = fakeMembershipStore();
   cloverOn = true;
@@ -51,6 +55,23 @@ describe("POST /api/membership/renew", () => {
     expect(createCheckoutSession).toHaveBeenCalledWith(expect.objectContaining({
       lineItems: [expect.objectContaining({ name: "Club Mahj monthly membership", price: 5000, unitQty: 1 })],
       email: "m@club.example",
+    }));
+  });
+
+  it.each(["pending", "rejected"] as const)("won't take payment from someone %s", async (status) => {
+    user = { id: "u1", email: "m@club.example", profile: { member_status: status } };
+    const res = await post();
+    expect(res.headers.get("location")).toBe("https://club.example/membership?checkout=not_approved");
+    expect(createCheckoutSession).not.toHaveBeenCalled();
+    expect(orders.orders).toHaveLength(0);
+  });
+
+  it("charges the sale price while a sale runs", async () => {
+    settings = { salePriceCents: 3500, saleLabel: "Holiday sale", saleStartsAt: null, saleEndsAt: day(3) };
+    await post();
+    expect(orders.orders).toEqual([expect.objectContaining({ productId: "membership-month", amountCents: 3500 })]);
+    expect(createCheckoutSession).toHaveBeenCalledWith(expect.objectContaining({
+      lineItems: [expect.objectContaining({ price: 3500, note: "One month of membership (Holiday sale)" })],
     }));
   });
 

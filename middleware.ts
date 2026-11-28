@@ -19,7 +19,7 @@ export async function middleware(request: NextRequest) {
   });
   const { data } = await supabase.auth.getUser();
 
-  const needsLogin = ["/dashboard", "/games/new"].some((p) => request.nextUrl.pathname.startsWith(p));
+  const needsLogin = ["/dashboard", "/games/new", "/admin"].some((p) => request.nextUrl.pathname.startsWith(p));
   if (needsLogin && !data.user) {
     const login = request.nextUrl.clone();
     login.pathname = "/signin";

@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { updateProfile } from "@/app/actions";
 import { getGames, getLadder, getUser } from "@/lib/data";
 import { fmtWhen } from "@/components/GameCard";
+import { STANDING_LABEL, memberStanding } from "@/lib/members";
+import { getMembershipStore } from "@/lib/payments/memberships";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +14,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   if (!user) redirect("/signin?returnTo=/dashboard");
   const [games, ladder] = await Promise.all([getGames(), getLadder()]);
   const p = user.profile;
+  const store = getMembershipStore();
+  const standing = memberStanding(p?.member_status, store ? await store.get(user.id) : null, new Date());
+  const nudge: Partial<Record<typeof standing.kind, string>> = {
+    pending: "Your application is waiting for approval. We will email you when it's approved.",
+    unpaid: "You're approved. Pay for your first month to start your membership.",
+    grace: "Your month has ended. Renew to keep your membership.",
+    expired: "Your membership has lapsed. Renew any time.",
+  };
   const myGames = games.filter((g) => g.players.some((pl) => pl.user_id === user.id));
   const mine = ladder.find((r) => r.user_id === user.id);
 
@@ -20,6 +30,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <div className="wrap">
         <span className="eyebrow">Member home</span>
         <h1><span className="gold-text">Hi, {p?.display_name ?? "member"}</span></h1>
+        <p className="badges"><span className="badge badge-jade">{STANDING_LABEL[standing.kind]}</span></p>
+        {nudge[standing.kind] && (
+          <p className="notice notice-info">{nudge[standing.kind]} <Link href="/membership">Membership →</Link></p>
+        )}
         <div className="grid grid-3" style={{ margin: "24px 0" }}>
           <div className="tile tile-gold">
             <h3>Ladder</h3>

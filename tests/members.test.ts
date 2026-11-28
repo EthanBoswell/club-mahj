@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import { NO_SETTINGS, currentSale, grantMonths, isMember, memberStanding, membershipProductAt, parseSale, setPaidThrough } from "@/lib/members";
+import { NOW, day, member } from "./membership-helpers";
+
+describe("memberStanding", () => {
+  it("needs both approval and a paid-up month to be a member", () => {
+    expect(memberStanding("pending", member(), NOW).kind).toBe("pending");
+    expect(memberStanding("rejected", member(), NOW).kind).toBe("rejected");
+    expect(memberStanding("approved", null, NOW).kind).toBe("unpaid");
+    expect(memberStanding("approved", member(), NOW).kind).toBe("active");
+    expect(isMember(memberStanding("pending", member(), NOW))).toBe(false);
+    expect(isMember(memberStanding("approved", null, NOW))).toBe(false);
+    expect(isMember(memberStanding("approved", member(), NOW))).toBe(true);
+  });
+
+  it("counts the grace days, then lapses", () => {
+    expect(memberStanding("approved", member({ paidThrough: day(-1) }), NOW).kind).toBe("grace");
+    expect(isMember(memberStanding("approved", member({ paidThrough: day(-1) }), NOW))).toBe(true);
+    expect(memberStanding("approved", member({ paidThrough: day(-4) }), NOW).kind).toBe("expired");
+  });
+
+  it("treats a missing status (before admin.sql is run) as approved", () => {
+    expect(memberStanding(undefined, member(), NOW).kind).toBe("active");
+  });
+});
+
+describe("sale price", () => {
+  const sale = { salePriceCents: 3500, saleLabel: "Holiday sale", saleStartsAt: day(-1), saleEndsAt: day(5) };
+
+  it("charges the regular $50 with no sale", () => {
+    expect(membershipProductAt(NO_SETTINGS, NOW).priceCents).toBe(5000);
+  });
+
+  it("charges the sale price only while the sale runs", () => {
+    expect(membershipProductAt(sale, NOW)).toMatchObject({ id: "membership-month", priceCents: 3500 });
+    expect(currentSale({ ...sale, saleStartsAt: day(1) }, NOW)).toBeNull();
+    expect(currentSale({ ...sale, saleEndsAt: day(-0.5) }, NOW)).toBeNull();
+    expect(currentSale({ ...sale, saleStartsAt: null, saleEndsAt: null }, NOW)?.priceCents).toBe(3500);
+  });
+
+  it("checks the admin's sale form", () => {
+    const base = { label: "", starts: null, ends: null };
+    expect(parseSale({ ...base, price: "35.50" })).toMatchObject({ salePriceCents: 3550 });
+    expect(parseSale({ ...base, price: "" })).toEqual(NO_SETTINGS);
+    expect(parseSale({ ...base, price: "abc" })).toMatch(/dollars/);
+    expect(parseSale({ ...base, price: "0" })).toMatch(/more than \$0/);
+    expect(parseSale({ ...base, price: "50" })).toMatch(/less than the regular/);
+    expect(parseSale({ ...base, price: "35", starts: new Date(day(3)), ends: new Date(day(1)) })).toMatch(/end after/);
+  });
+});
+
+describe("fee waivers", () => {
+  it("free months stack onto paid time like a payment", () => {
+    const m = grantMonths(member({ paidThrough: "2026-03-30T12:00:00.000Z" }), "u1", NOW, 2);
+    expect(m.paidThrough).toBe("2026-05-30T12:00:00.000Z");
+  });
+
+  it("free months start today for someone who never paid", () => {
+    expect(grantMonths(null, "u2", NOW, 1).paidThrough).toBe("2026-04-10T12:00:00.000Z");
+  });
+
+  it("refuses odd month counts", () => {
+    expect(() => grantMonths(null, "u2", NOW, 0)).toThrow();
+    expect(() => grantMonths(null, "u2", NOW, 13)).toThrow();
+    expect(() => grantMonths(null, "u2", NOW, 1.5)).toThrow();
+  });
+
+  it("sets a date directly, keeping reminder settings", () => {
+    const m = setPaidThrough(member({ remindersEnabled: false }), "u1", NOW, new Date("2026-06-01T03:59:59.000Z"));
+    expect(m).toMatchObject({ paidThrough: "2026-06-01T03:59:59.000Z", remindersEnabled: false, startedAt: "2026-01-10T12:00:00.000Z" });
+    expect(() => setPaidThrough(null, "u1", NOW, new Date("2029-01-01"))).toThrow(/two years/);
+  });
+});

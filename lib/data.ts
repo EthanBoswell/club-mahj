@@ -1,6 +1,6 @@
 import { createClient } from "./supabase/server";
 import { isConfigured } from "./supabase/config";
-import type { Challenge, Game, LadderRow } from "./types";
+import type { Challenge, Game, LadderRow, Profile } from "./types";
 
 const day = 86400000;
 const inDays = (d: number, h = 18) => {
@@ -31,7 +31,7 @@ export async function getUser() {
   const { data } = await supabase.auth.getUser();
   if (!data.user) return null;
   const { data: profile } = await supabase.from("profiles").select("*").eq("id", data.user.id).single();
-  return { id: data.user.id, email: data.user.email ?? "", profile };
+  return { id: data.user.id, email: data.user.email ?? "", profile: profile as Profile | null };
 }
 
 type GameRow = Omit<Game, "players" | "host"> & {

@@ -21,7 +21,7 @@ export default async function Home() {
             </p>
             <div className="cta-row">
               <Link className="btn btn-primary" href="/join">Become a member</Link>
-              <Link className="btn btn-ghost" href="/games">Find a game</Link>
+              <Link className="btn btn-ghost" href="/calendar">See the calendar</Link>
             </div>
           </div>
           <div className="hero-art">
@@ -43,9 +43,9 @@ export default async function Home() {
             </div>
             <div className="tile">
               <span className="glyph" aria-hidden>📣</span>
-              <h3>Put out an invite</h3>
-              <p className="muted">Want to play? Post a game with a time and place. Everyone can see it and members grab a seat.</p>
-              <Link href="/games">Browse open games →</Link>
+              <h3>Reserve a table</h3>
+              <p className="muted">Members reserve one of the club's open tables for free, then send friends the invite link to join.</p>
+              <Link href="/calendar">Reserve a table →</Link>
             </div>
             <div className="tile tile-gold">
               <span className="glyph" aria-hidden>🏆</span>
@@ -84,11 +84,11 @@ export default async function Home() {
                 <span className="eyebrow">Happening soon</span>
                 <h2 style={{ margin: 0 }}>Open tables</h2>
               </div>
-              <Link className="btn btn-ghost btn-sm" href="/games">All games</Link>
+              <Link className="btn btn-ghost btn-sm" href="/games">All tables</Link>
             </div>
           </div>
           {games.length === 0 ? (
-            <div className="card"><p className="muted" style={{ margin: 0 }}>No games posted yet. Be the first to <Link href="/games/new">put out an invite</Link>.</p></div>
+            <div className="card"><p className="muted" style={{ margin: 0 }}>No tables reserved yet. Members can <Link href="/calendar">reserve one from the calendar</Link>.</p></div>
           ) : (
             <div className="grid grid-3">{games.slice(0, 3).map((g) => <GameCard key={g.id} game={g} />)}</div>
           )}

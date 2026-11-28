@@ -47,12 +47,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 {myGames.map((g) => <li key={g.id}><Link href={`/games/${g.id}`}>{g.title}</Link> · {fmtWhen(g.starts_at)}</li>)}
               </ul>
             )}
-            <Link href="/games">Find a game →</Link>
+            <Link href="/calendar">See the calendar →</Link>
           </div>
           <div className="tile">
             <h3>Want to play?</h3>
-            <p className="muted">Post an open invite and the club will see it.</p>
-            <Link className="btn btn-primary btn-sm" href="/games/new">Post an invite</Link>
+            <p className="muted">Reserve an open table on the calendar and invite your friends.</p>
+            <Link className="btn btn-primary btn-sm" href="/calendar">Reserve a table</Link>
           </div>
         </div>
 

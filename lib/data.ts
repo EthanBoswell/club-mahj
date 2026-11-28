@@ -48,7 +48,9 @@ function toGame(g: GameRow): Game {
   };
 }
 
-const GAME_SELECT = "*, host:profiles!games_host_id_fkey(display_name), game_players(user_id, profiles(display_name))";
+// Named columns, not "*": the invite token is hidden from the browser key (see supabase/reservations.sql).
+const GAME_COLUMNS = "id, host_id, title, style, skill, starts_at, location_name, city, seats, notes, status, session_id";
+const GAME_SELECT = `${GAME_COLUMNS}, host:profiles!games_host_id_fkey(display_name), game_players(user_id, profiles(display_name))`;
 
 export async function getGames(): Promise<Game[]> {
   if (!isConfigured) return DEMO_GAMES;
@@ -98,4 +100,30 @@ export async function getChallenges(): Promise<Challenge[]> {
     challenger_name: one(c.a)?.display_name ?? "Member",
     challenged_name: one(c.b)?.display_name ?? "Member",
   }));
+}
+
+/** Open tables reserved in each of these calendar sessions. */
+export async function getReservations(sessionIds: string[]): Promise<Map<string, { gameId: string; hostId: string }[]>> {
+  const map = new Map<string, { gameId: string; hostId: string }[]>(sessionIds.map((id) => [id, []]));
+  if (!isConfigured || sessionIds.length === 0) return map;
+  const supabase = await createClient();
+  const { data } = await supabase.from("games").select("id, host_id, session_id").in("session_id", sessionIds).eq("status", "open");
+  for (const g of (data ?? []) as { id: string; host_id: string; session_id: string }[]) map.get(g.session_id)?.push({ gameId: g.id, hostId: g.host_id });
+  return map;
+}
+
+/** The host's invite token for their table (null for anyone else). */
+export async function getInviteToken(gameId: string): Promise<string | null> {
+  if (!isConfigured) return null;
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("table_invite", { g: gameId });
+  return (data as string | null) ?? null;
+}
+
+/** The table an invite link points to. */
+export async function getGameForInvite(token: string): Promise<Game | null> {
+  if (!isConfigured || !/^[0-9a-f]{16,64}$/.test(token)) return null;
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("table_for_invite", { token });
+  return data ? getGame(data as string) : null;
 }

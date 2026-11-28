@@ -92,7 +92,7 @@ export default async function AcademyPage({ searchParams }: { searchParams: Prom
           </div>
           <div className="cta-row">
             <Link className="btn btn-primary" href="/join">Join Club Mahj</Link>
-            <Link className="btn btn-ghost" href="/games">Find an open game</Link>
+            <Link className="btn btn-ghost" href="/calendar">See the club calendar</Link>
           </div>
         </div>
       </section>

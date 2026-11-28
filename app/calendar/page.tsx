@@ -1,8 +1,14 @@
+import Link from "next/link";
+import { reserveTable } from "@/app/actions";
 import DemoBanner from "@/components/DemoBanner";
 import WeekCalendar from "@/components/WeekCalendar";
 import { KIND_HELP, KIND_LABEL, clubDate, isDate, weekOf, weekStart, type Session, type SessionKind } from "@/lib/calendar";
 import { demoSessions, getCalendarStore } from "@/lib/calendar-store";
+import { getReservations, getUser } from "@/lib/data";
+import { memberStanding } from "@/lib/members";
 import { formatPrice, getProduct } from "@/lib/payments/catalog";
+import { getMembershipStore } from "@/lib/payments/memberships";
+import { reserveState, type ReserveState } from "@/lib/reservations";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Club calendar | Club Mahj", description: "Open play, club tables, lessons and classes at Club Mahj." };
@@ -18,13 +24,45 @@ function Book({ s }: { s: Session }) {
   );
 }
 
-export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ week?: string; checkout?: string }> }) {
-  const { week: asked, checkout } = await searchParams;
+function Reserve({ s, state, week }: { s: Session; state: ReserveState | null; week: string }) {
+  if (!state) return null;
+  const left = "left" in state ? <div className="small muted">{state.left} of {s.tables} table{s.tables > 1 ? "s" : ""} free</div> : null;
+  switch (state.kind) {
+    case "reserve":
+      return (
+        <>
+          {left}
+          <form action={reserveTable}>
+            <input type="hidden" name="session_id" value={s.id} /><input type="hidden" name="week" value={week} />
+            <button className="btn btn-primary btn-sm" type="submit">Reserve a table</button>
+          </form>
+        </>
+      );
+    case "yours":
+      return <Link className="btn btn-gold btn-sm" href={`/games/${state.gameId}`}>Your table →</Link>;
+    case "full":
+      return <div className="small muted">All tables reserved</div>;
+    case "started":
+      return null;
+    case "sign_in":
+      return <>{left}<Link className="small" href={`/signin?returnTo=${encodeURIComponent(`/calendar?week=${week}`)}`}>Members: sign in to reserve</Link></>;
+    case "members_only":
+      return <>{left}<Link className="small" href="/membership">Reserving is for members</Link></>;
+  }
+}
+
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ week?: string; checkout?: string; error?: string; cancelled?: string }> }) {
+  const { week: asked, checkout, error, cancelled } = await searchParams;
   const now = new Date();
   const week = weekStart(isDate(asked) ? asked : clubDate(now));
   const store = getCalendarStore();
   const { from, to } = weekOf(week);
   const sessions = store ? await store.between(from, to) : demoSessions(now).filter((s) => s.startsAt < to.toISOString() && s.endsAt > from.toISOString());
+  const [reserved, user] = await Promise.all([getReservations(sessions.filter((s) => s.kind === "open_play").map((s) => s.id)), getUser()]);
+  const memberships = getMembershipStore();
+  const viewer = user
+    ? { id: user.id, standing: memberStanding(user.profile?.member_status, memberships ? await memberships.get(user.id) : null, now) }
+    : null;
 
   return (
     <>
@@ -32,14 +70,21 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       <div className="wrap page-head">
         <span className="eyebrow">What's on</span>
         <h1 style={{ margin: 0 }}><span className="gold-text">Club calendar</span></h1>
-        <p className="lede" style={{ marginTop: 10 }}>Open play, club tables, lessons and classes. All times are Eastern. Members will be able to reserve open tables here soon.</p>
+        <p className="lede" style={{ marginTop: 10 }}>Open play, club tables, lessons and classes. All times are Eastern. Members reserve an open table for free, then send the invite link to the friends they want to play with.</p>
+        {error && <p className="notice notice-error" role="alert">{error}</p>}
+        {cancelled && <p className="notice notice-info" role="status">Your table is cancelled.</p>}
         {checkout === "error" && <p className="notice notice-error" role="alert">We could not start your payment just now. Please try again in a moment.</p>}
       </div>
       <div className="wrap" style={{ paddingBottom: 40 }}>
         <div className="legend">
           {(Object.keys(KIND_LABEL) as SessionKind[]).map((k) => <span key={k} className={`l-${k}`} title={KIND_HELP[k]}>{KIND_LABEL[k]}</span>)}
         </div>
-        <WeekCalendar week={week} sessions={sessions} basePath="/calendar" actions={(s) => <Book s={s} />} now={now} />
+        <WeekCalendar week={week} sessions={sessions} basePath="/calendar" actions={(s) => (
+          <>
+            <Book s={s} />
+            <Reserve s={s} week={week} state={reserveState(s, reserved.get(s.id) ?? [], viewer, now)} />
+          </>
+        )} now={now} />
       </div>
     </>
   );

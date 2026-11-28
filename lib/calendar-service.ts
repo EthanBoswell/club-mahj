@@ -25,7 +25,14 @@ export async function editSession(store: CalendarStore, id: string, form: Omit<S
   const next = { ...parsed[0], seriesId: current.seriesId };
   const clash = tableClash(await store.between(new Date(next.startsAt), new Date(next.endsAt)), [next], id);
   if (clash) return { ok: false, message: clash };
-  await store.update(id, next);
+  try {
+    await store.update(id, next);
+  } catch (e) {
+    // The database refuses to drop below the tables members have already reserved.
+    const reserved = /(\d+) tables are already reserved/.exec((e as Error).message);
+    if (reserved) return { ok: false, message: `Members have already reserved ${reserved[1]} tables for this session, so it needs at least ${reserved[1]}.` };
+    throw e;
+  }
   return { ok: true, message: "Session updated." };
 }
 

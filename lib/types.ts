@@ -34,6 +34,8 @@ export type Game = {
   seats: number;
   notes: string | null;
   status: string;
+  /** The calendar session this table was reserved in. Null for tables posted before the calendar. */
+  session_id?: string | null;
   host?: { display_name: string } | null;
   players: { user_id: string; name: string }[];
 };

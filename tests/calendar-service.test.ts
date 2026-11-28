@@ -46,6 +46,15 @@ describe("calendar admin", () => {
     expect(store.rows[0]).toMatchObject({ startsAt: "2026-12-01T22:00:00.000Z", tables: 3, seriesId: "ser" });
   });
 
+  it("explains when an edit would drop below the tables already reserved", async () => {
+    const store = fakeCalendar();
+    await addSessions(store, form(), "admin");
+    store.update = async () => { throw new Error("session update failed: 3 tables are already reserved for this session"); };
+    expect(await editSession(store, "new-1", { ...form(), tables: "2" })).toEqual({
+      ok: false, message: "Members have already reserved 3 tables for this session, so it needs at least 3.",
+    });
+  });
+
   it("cancels one, or this and later in the series, and can restore", async () => {
     const store = fakeCalendar();
     await addSessions(store, form({ repeatWeeks: "3" }), "admin", () => "ser");

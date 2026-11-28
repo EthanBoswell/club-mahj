@@ -24,6 +24,9 @@ A member is someone an admin has approved **and** who has paid for the current m
 ## Club calendar
 Run `supabase/calendar.sql` in the SQL Editor (after `admin.sql`). At `/admin/calendar` the admin publishes open play, club tables, and lessons or classes, once or weekly for up to 26 weeks, and can edit, cancel or restore them. The club has 4 tables, and sessions at the same time can't use more than that between them. Everyone sees the calendar at `/calendar` (Eastern time); lessons linked to an Academy course get a Book button.
 
+## Table reservations and invite links
+Run `supabase/reservations.sql` in the SQL Editor (after `calendar.sql`). Members (approved and paid up) reserve one of an open-play session's tables from `/calendar`, for free; the table seats 4 and they hold the first seat. On the table page the host copies an invite link (`/t/...`): anyone with an approved account can take a seat through it, member or not, and guests don't pay. Without the link only members can sit. Hosts can rename a table, move it to another open session, or cancel it up to 24 hours before it starts. Tables can no longer be posted freely; every new table comes from the calendar. All of this is enforced by database functions, not just the pages.
+
 ## What is in it
 - `/join`, `/signin`, `/dashboard`: accounts and member profile (level, style, city)
 - `/games`, `/games/new`, `/games/[id]`: public open invites; members post, take and release seats (4-seat cap enforced in the database)

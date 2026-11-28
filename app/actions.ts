@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { isConfigured } from "@/lib/supabase/config";
-import { parseClubLocal } from "@/lib/time";
 
 async function authed(returnTo: string) {
   if (!isConfigured) redirect(`${returnTo}?error=${encodeURIComponent("Preview mode: connect Supabase to turn this on.")}`);
@@ -16,31 +15,64 @@ async function authed(returnTo: string) {
 const fail = (path: string, message: string): never =>
   redirect(`${path}?error=${encodeURIComponent(message)}`);
 
-// ---------- Games ----------
-export async function createGame(formData: FormData) {
-  const { supabase, user } = await authed("/games/new");
-  const when = String(formData.get("starts_at") ?? "");
-  const startsAt = parseClubLocal(when); // what they typed is the club's local time
-  if (!startsAt) return fail("/games/new", "Pick a date and time.");
+// ---------- Tables ----------
+// Every table comes from an open-play session on the club calendar. The database functions in
+// supabase/reservations.sql enforce who may reserve, change, cancel and join.
 
-  const { data, error } = await supabase
-    .from("games")
-    .insert({
-      host_id: user.id,
-      title: String(formData.get("title")).trim(),
-      style: String(formData.get("style")),
-      skill: String(formData.get("skill")),
-      starts_at: startsAt.toISOString(),
-      location_name: String(formData.get("location_name")).trim(),
-      city: String(formData.get("city") ?? "").trim() || null,
-      seats: Number(formData.get("seats") ?? 4),
-      notes: String(formData.get("notes") ?? "").trim() || null,
-    })
-    .select("id")
-    .single();
-  if (error) return fail("/games/new", error.message);
+function refresh(id?: string) {
+  revalidatePath("/calendar");
   revalidatePath("/games");
-  redirect(`/games/${data.id}`);
+  revalidatePath("/dashboard");
+  if (id) revalidatePath(`/games/${id}`);
+}
+
+export async function reserveTable(formData: FormData) {
+  const sessionId = String(formData.get("session_id"));
+  const week = String(formData.get("week") ?? "");
+  const back = week ? `/calendar?week=${encodeURIComponent(week)}&` : "/calendar?";
+  const { supabase } = await authed("/calendar");
+  const { data, error } = await supabase.rpc("reserve_table", { s: sessionId, table_title: null, table_notes: null });
+  if (error) redirect(`${back}error=${encodeURIComponent(error.message)}`);
+  refresh(data as string);
+  redirect(`/games/${data}?reserved=1`);
+}
+
+export async function updateTable(formData: FormData) {
+  const id = String(formData.get("game_id"));
+  const { supabase } = await authed(`/games/${id}`);
+  const { error } = await supabase.rpc("update_table", {
+    g: id, table_title: String(formData.get("title") ?? ""), table_notes: String(formData.get("notes") ?? ""),
+  });
+  if (error) return fail(`/games/${id}`, error.message);
+  refresh(id);
+  redirect(`/games/${id}?saved=1`);
+}
+
+export async function moveTable(formData: FormData) {
+  const id = String(formData.get("game_id"));
+  const { supabase } = await authed(`/games/${id}`);
+  const { error } = await supabase.rpc("move_table", { g: id, s: String(formData.get("session_id")) });
+  if (error) return fail(`/games/${id}`, error.message);
+  refresh(id);
+  redirect(`/games/${id}?moved=1`);
+}
+
+export async function cancelTable(formData: FormData) {
+  const id = String(formData.get("game_id"));
+  const { supabase } = await authed(`/games/${id}`);
+  const { error } = await supabase.rpc("cancel_table", { g: id });
+  if (error) return fail(`/games/${id}`, error.message);
+  refresh(id);
+  redirect("/calendar?cancelled=1");
+}
+
+export async function joinWithInvite(formData: FormData) {
+  const token = String(formData.get("token"));
+  const { supabase } = await authed(`/t/${token}`);
+  const { data, error } = await supabase.rpc("join_with_invite", { token });
+  if (error) return fail(`/t/${token}`, error.message);
+  refresh(data as string);
+  redirect(`/games/${data}`);
 }
 
 export async function takeSeat(formData: FormData) {
@@ -60,14 +92,6 @@ export async function leaveSeat(formData: FormData) {
   revalidatePath(`/games/${id}`);
   revalidatePath("/games");
   redirect(`/games/${id}`);
-}
-
-export async function cancelGame(formData: FormData) {
-  const id = String(formData.get("game_id"));
-  const { supabase, user } = await authed(`/games/${id}`);
-  await supabase.from("games").update({ status: "cancelled" }).eq("id", id).eq("host_id", user.id);
-  revalidatePath("/games");
-  redirect("/games");
 }
 
 // ---------- Ladder ----------

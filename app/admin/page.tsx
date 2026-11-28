@@ -23,12 +23,17 @@ export default async function AdminHome() {
             <p className="muted small">Approve applications, give free months, and fix paid-through dates.</p>
             <Link href="/admin/members">Manage members →</Link>
           </div>
+          <div className="tile">
+            <h3>Who needs to pay</h3>
+            <p className="muted small">Month by month: whose paid month ends, who is overdue, and who is approved but hasn't paid.</p>
+            <Link href="/admin/payments">See this month →</Link>
+          </div>
           <div className="tile tile-gold">
             <h3>Membership price</h3>
             <p className="muted small">Run a sale price for a set time. Everyone who pays during the sale gets it.</p>
             <Link href="/admin/pricing">Set a sale →</Link>
           </div>
-          <div className="tile">
+          <div className="tile tile-pink">
             <h3>Coming next</h3>
             <p className="muted small">The club calendar, table reservations, flyers and ladder seasons will be added here.</p>
           </div>

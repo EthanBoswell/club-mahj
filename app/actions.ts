@@ -3,6 +3,11 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { isConfigured } from "@/lib/supabase/config";
+import { getContentStore } from "@/lib/content-store";
+import { clubInbox, submitContact } from "@/lib/content-service";
+import { getUser } from "@/lib/data";
+import { emailConfigured, sendEmail } from "@/lib/email/send";
+import { siteBase } from "@/lib/site";
 
 async function authed(returnTo: string) {
   if (!isConfigured) redirect(`${returnTo}?error=${encodeURIComponent("Preview mode: connect Supabase to turn this on.")}`);
@@ -141,4 +146,19 @@ export async function updateProfile(formData: FormData) {
   if (error) return fail("/dashboard", error.message);
   revalidatePath("/dashboard");
   redirect("/dashboard?saved=1");
+}
+
+// ---------- Contact ----------
+export async function sendContactMessage(_prev: { ok: boolean; message: string } | null, formData: FormData) {
+  const store = getContentStore();
+  if (!store) return { ok: false, message: "Messages aren't switched on yet. Please email us directly." };
+  const user = await getUser();
+  return submitContact(
+    { store, send: emailConfigured() ? sendEmail : undefined, inbox: clubInbox(), adminUrl: `${siteBase()}/admin/messages` },
+    {
+      name: String(formData.get("name") ?? ""), email: String(formData.get("email") ?? ""),
+      message: String(formData.get("message") ?? ""), website: String(formData.get("website") ?? ""),
+    },
+    user?.id ?? null,
+  );
 }

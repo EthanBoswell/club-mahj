@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { reserveTable } from "@/app/actions";
 import DemoBanner from "@/components/DemoBanner";
+import Flyers from "@/components/Flyers";
 import WeekCalendar from "@/components/WeekCalendar";
 import { KIND_HELP, KIND_LABEL, clubDate, isDate, weekOf, weekStart, type Session, type SessionKind } from "@/lib/calendar";
 import { demoSessions, getCalendarStore } from "@/lib/calendar-store";
@@ -76,6 +77,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         {checkout === "error" && <p className="notice notice-error" role="alert">We could not start your payment just now. Please try again in a moment.</p>}
       </div>
       <div className="wrap" style={{ paddingBottom: 40 }}>
+        <Flyers heading="Events and news" />
         <div className="legend">
           {(Object.keys(KIND_LABEL) as SessionKind[]).map((k) => <span key={k} className={`l-${k}`} title={KIND_HELP[k]}>{KIND_LABEL[k]}</span>)}
         </div>

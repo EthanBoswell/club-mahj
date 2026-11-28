@@ -27,6 +27,9 @@ Run `supabase/calendar.sql` in the SQL Editor (after `admin.sql`). At `/admin/ca
 ## Table reservations and invite links
 Run `supabase/reservations.sql` in the SQL Editor (after `calendar.sql`). Members (approved and paid up) reserve one of an open-play session's tables from `/calendar`, for free; the table seats 4 and they hold the first seat. On the table page the host copies an invite link (`/t/...`): anyone with an approved account can take a seat through it, member or not, and guests don't pay. Without the link only members can sit. Hosts can rename a table, move it to another open session, or cancel it up to 24 hours before it starts. Tables can no longer be posted freely; every new table comes from the calendar. All of this is enforced by database functions, not just the pages.
 
+## Flyers and Contact us
+Run `supabase/content.sql` in the SQL Editor (after `admin.sql`); it also creates the public `flyers` storage bucket. At `/admin/flyers` the admin uploads a flyer picture (JPEG, PNG or WebP, up to 4 MB, checked by its bytes) with optional dates and link; current flyers show on the home page and the calendar. `/contact` saves each message (3 per address per hour, plus a hidden spam trap) and emails it to `CONTACT_EMAIL` (or the address in `EMAIL_FROM`) with the sender as reply-to. The admin reads them at `/admin/messages`.
+
 ## What is in it
 - `/join`, `/signin`, `/dashboard`: accounts and member profile (level, style, city)
 - `/games`, `/games/new`, `/games/[id]`: public open invites; members post, take and release seats (4-seat cap enforced in the database)

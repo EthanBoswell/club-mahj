@@ -9,6 +9,8 @@ import { approvalEmail } from "@/lib/email/templates";
 import { getMembershipStore } from "@/lib/payments/memberships";
 import { parseClubLocal } from "@/lib/time";
 import { getCalendarStore } from "@/lib/calendar-store";
+import { getContentStore } from "@/lib/content-store";
+import { uploadFlyer } from "@/lib/content-service";
 import { addSessions, cancelSessions, editSession, restoreSession } from "@/lib/calendar-service";
 
 const back = (path: string, r: Result): never =>
@@ -129,4 +131,45 @@ export async function restoreCalendarSession(formData: FormData) {
   revalidatePath(CALENDAR);
   revalidatePath("/calendar");
   backTo(weekPath(String(formData.get("week") ?? "")), r);
+}
+
+// ---------- Flyers and messages ----------
+const FLYERS = "/admin/flyers";
+const MESSAGES = "/admin/messages";
+
+async function contentSetup(path: string) {
+  const user = await requireAdmin(path);
+  const store = getContentStore();
+  if (!store) return back(path, { ok: false, message: "Add SUPABASE_SERVICE_ROLE_KEY to turn this on." });
+  return { adminId: user.id, store };
+}
+
+export async function addFlyer(formData: FormData) {
+  const { adminId, store } = await contentSetup(FLYERS);
+  const file = formData.get("image");
+  const bytes = file instanceof File ? new Uint8Array(await file.arrayBuffer()) : new Uint8Array();
+  const r = await uploadFlyer(store, adminId, {
+    title: String(formData.get("title") ?? ""), link: String(formData.get("link") ?? ""), bytes,
+    showFrom: startOfDay(formData.get("from") || null), showUntil: endOfDay(formData.get("until") || null),
+  });
+  revalidatePath(FLYERS);
+  revalidatePath("/");
+  revalidatePath("/calendar");
+  back(FLYERS, r);
+}
+
+export async function removeFlyer(formData: FormData) {
+  const { store } = await contentSetup(FLYERS);
+  await store.removeFlyer(String(formData.get("id")));
+  revalidatePath(FLYERS);
+  revalidatePath("/");
+  revalidatePath("/calendar");
+  back(FLYERS, { ok: true, message: "Flyer removed." });
+}
+
+export async function markMessage(formData: FormData) {
+  const { store } = await contentSetup(MESSAGES);
+  await store.setHandled(String(formData.get("id")), formData.get("handled") === "yes");
+  revalidatePath(MESSAGES);
+  redirect(MESSAGES);
 }

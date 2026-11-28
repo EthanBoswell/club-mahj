@@ -205,3 +205,8 @@ details.admin-tools[open] { display: grid; gap: 8px; }
 .legend .l-set_table::before { background: var(--gold-bright); }
 .legend .l-lesson::before { background: var(--pink); }
 @media (max-width: 900px) { .week { grid-template-columns: 1fr; } .day { min-height: 0; } }
+
+/* flyers */
+.flyers { margin: 0 0 28px; }
+.flyer { display: block; margin: 0; border-radius: 14px; overflow: hidden; border: 1.5px solid var(--line); box-shadow: var(--shadow); background: var(--paper); }
+.flyer-img { display: block; width: 100%; height: auto; max-height: 520px; object-fit: contain; background: var(--marble); border-radius: 10px; }

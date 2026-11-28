@@ -12,6 +12,7 @@ export default function Footer() {
           <Link href="/calendar">Calendar</Link>
           <Link href="/ladder">Ladder</Link>
           <Link href="/join">Join</Link>
+          <Link href="/contact">Contact us</Link>
         </div>
         <div className="actions">
           <Link href="/terms">Terms</Link>

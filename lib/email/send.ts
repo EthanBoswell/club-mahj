@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
 
-export type EmailMessage = { to: string; subject: string; text: string; html: string };
+export type EmailMessage = { to: string; subject: string; text: string; html: string; replyTo?: string };
 
 /** True when SMTP details are set. The same details can be used for Supabase's sign-up emails. */
 export function emailConfigured(): boolean {

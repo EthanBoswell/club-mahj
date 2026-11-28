@@ -38,9 +38,15 @@ export default async function AdminHome() {
             <p className="muted small">Publish open play, club tables, lessons and classes, once or every week.</p>
             <Link href="/admin/calendar">Open the calendar →</Link>
           </div>
+          <div className="tile tile-gold">
+            <h3>Flyers</h3>
+            <p className="muted small">Upload a flyer picture to show on the home page and the calendar.</p>
+            <Link href="/admin/flyers">Manage flyers →</Link>
+          </div>
           <div className="tile">
-            <h3>Coming next</h3>
-            <p className="muted small">Table reservations and invite links, flyers, and ladder seasons will be added here.</p>
+            <h3>Messages</h3>
+            <p className="muted small">Messages sent from the Contact us page.</p>
+            <Link href="/admin/messages">Read messages →</Link>
           </div>
         </div>
       </div>

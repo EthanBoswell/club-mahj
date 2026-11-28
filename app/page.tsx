@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import DemoBanner from "@/components/DemoBanner";
+import Flyers from "@/components/Flyers";
 import GameCard from "@/components/GameCard";
 import { getGames, getLadder } from "@/lib/data";
 
@@ -29,6 +30,10 @@ export default async function Home() {
           </div>
         </div>
       </section>
+
+      <div className="wrap" style={{ paddingTop: 32 }}>
+        <Flyers />
+      </div>
 
       <section className="section" id="how">
         <div className="wrap">

@@ -1,8 +1,8 @@
 import Link from "next/link";
+import { fmtWhen } from "@/lib/time";
 import { SKILL_LABEL, STYLE_LABEL, type Game } from "@/lib/types";
 
-export const fmtWhen = (iso: string) =>
-  new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+export { fmtWhen };
 
 export default function GameCard({ game }: { game: Game }) {
   const taken = game.players.length;

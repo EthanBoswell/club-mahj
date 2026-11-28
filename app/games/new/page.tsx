@@ -1,5 +1,4 @@
 import { createGame } from "@/app/actions";
-import TzField from "@/components/TzField";
 
 export default async function NewGame({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
@@ -15,7 +14,7 @@ export default async function NewGame({ searchParams }: { searchParams: Promise<
               <input name="title" required maxLength={80} placeholder="Sunday social, beginners welcome" />
             </label>
             <div className="row-2">
-              <label>Date and time
+              <label>Date and time (Eastern)
                 <input name="starts_at" type="datetime-local" required />
               </label>
               <label>Seats at the table
@@ -56,7 +55,6 @@ export default async function NewGame({ searchParams }: { searchParams: Promise<
             <label>Notes (optional)
               <textarea name="notes" placeholder="Cards provided, bring a snack, parking tips…" />
             </label>
-            <TzField />
             {error && <div className="notice notice-error" role="alert">{error}</div>}
             <button className="btn btn-primary" type="submit">Post invite</button>
           </form>

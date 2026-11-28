@@ -35,7 +35,7 @@ export default function SessionFields({ d = {}, repeat = false }: { d?: SessionD
             {Array.from({ length: CLUB_TABLES }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} of {CLUB_TABLES}</option>)}
           </select>
         </label>
-        <label>Academy course (lessons only)
+        <label>Paid course (lessons only)
           <select name="productId" defaultValue={d.productId ?? ""}>
             <option value="">None</option>
             {PRODUCTS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

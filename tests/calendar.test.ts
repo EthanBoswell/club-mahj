@@ -61,7 +61,7 @@ describe("the admin's session form", () => {
   it("links a lesson to an Academy course and drops the course for other kinds", () => {
     expect(sessionsFromForm(form({ kind: "lesson", productId: "mahj-101", tables: "1" }), series)).toMatchObject([{ productId: "mahj-101" }]);
     expect(sessionsFromForm(form({ kind: "open_play", productId: "mahj-101" }), series)).toMatchObject([{ productId: null }]);
-    expect(sessionsFromForm(form({ kind: "lesson", productId: "membership-month" }), series)).toMatch(/Academy course/);
+    expect(sessionsFromForm(form({ kind: "lesson", productId: "membership-month" }), series)).toMatch(/Pick a course/);
   });
 
   it.each([

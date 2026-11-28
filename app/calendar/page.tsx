@@ -75,6 +75,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         {error && <p className="notice notice-error" role="alert">{error}</p>}
         {cancelled && <p className="notice notice-info" role="status">Your table is cancelled.</p>}
         {checkout === "error" && <p className="notice notice-error" role="alert">We could not start your payment just now. Please try again in a moment.</p>}
+        {checkout === "unavailable" && <p className="notice notice-info" role="status">Online payment isn't switched on yet. Please contact the club to book.</p>}
       </div>
       <div className="wrap" style={{ paddingBottom: 40 }}>
         <Flyers heading="Events and news" />

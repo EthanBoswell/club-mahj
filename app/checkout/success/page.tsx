@@ -24,7 +24,7 @@ export default async function CheckoutSuccess({ searchParams }: { searchParams: 
             : "We are waiting for Clover to confirm your payment. This usually takes a few seconds; refresh this page to check."}
         </p>
         <div className="cta-row">
-          <Link className="btn btn-primary" href="/academy">Back to the Academy</Link>
+          <Link className="btn btn-primary" href="/calendar">Back to the calendar</Link>
         </div>
       </div>
     </section>

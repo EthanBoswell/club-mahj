@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cancelTable, leaveSeat, moveTable, takeSeat, updateTable } from "@/app/actions";
+import { cancelTable, leaveSeat, logLadderScores, moveTable, takeSeat, updateTable } from "@/app/actions";
 import CopyLink from "@/components/CopyLink";
+import ScoreForm from "@/components/ScoreForm";
 import { clubDate, fmtDay, fmtTime, type Session } from "@/lib/calendar";
 import { getCalendarStore } from "@/lib/calendar-store";
 import { getGame, getInviteToken, getReservations, getUser } from "@/lib/data";
+import { canLogScores, describeGame, seasonFor, type LoggedSession } from "@/lib/ladder";
+import { getLadderStore } from "@/lib/ladder-store";
 import { isMember, memberStanding } from "@/lib/members";
 import { getMembershipStore } from "@/lib/payments/memberships";
 import { CHANGE_CUTOFF_HOURS, canChangeTable, inviteUrl } from "@/lib/reservations";
@@ -14,7 +17,7 @@ import { SKILL_LABEL, STYLE_LABEL } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-type Search = { error?: string; reserved?: string; saved?: string; moved?: string };
+type Search = { error?: string; reserved?: string; saved?: string; moved?: string; scored?: string };
 
 /** Open-play sessions from 24 hours out to 8 weeks ahead that still have a free table. */
 async function movableSessions(currentSession: string | null | undefined, now: Date): Promise<Session[]> {
@@ -29,7 +32,7 @@ async function movableSessions(currentSession: string | null | undefined, now: D
 
 export default async function GamePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Search> }) {
   const { id } = await params;
-  const { error, reserved, saved, moved } = await searchParams;
+  const { error, reserved, saved, moved, scored } = await searchParams;
   const [game, user] = await Promise.all([getGame(id), getUser()]);
   if (!game) notFound();
 
@@ -47,6 +50,19 @@ export default async function GamePage({ params, searchParams }: { params: Promi
   const session = fromCalendar ? await getCalendarStore()?.get(game.session_id!) : null;
   const token = isHost && open ? await getInviteToken(game.id) : null;
   const moves = changeable && fromCalendar ? await movableSessions(game.session_id, now) : [];
+
+  // Ladder: once a full calendar table has been played, one of its players logs the 4 games.
+  const ladder = getLadderStore();
+  const playedOn = clubDate(new Date(game.starts_at));
+  const seasons = ladder && fromCalendar ? await ladder.seasons() : [];
+  const ladderSeason = seasonFor(seasons, playedOn);
+  const logged = ladder && ladderSeason ? await ladder.sessionForGame(game.id) : null;
+  const scoring = user && ladderSeason && !logged
+    ? canLogScores({
+        table: { sessionId: game.session_id, status: game.status, startsAt: game.starts_at, playerIds: game.players.map((p) => p.user_id) },
+        userId: user.id, playedOn, seasons, alreadyLogged: false, now,
+      })
+    : null;
 
   const when = session
     ? `${fmtDay(clubDate(new Date(session.startsAt)), { weekday: "long", month: "long", day: "numeric" })}, ${fmtTime(session.startsAt)}–${fmtTime(session.endsAt)} Eastern`
@@ -66,6 +82,7 @@ export default async function GamePage({ params, searchParams }: { params: Promi
         {reserved && <p className="notice notice-info" role="status">Your table is reserved. Copy the invite link below and send it to the friends you want to play with.</p>}
         {saved && <p className="notice notice-info" role="status">Table updated.</p>}
         {moved && <p className="notice notice-info" role="status">Table moved. Everyone at it moved with it.</p>}
+        {scored && <p className="notice notice-info" role="status">Scores saved. <Link href="/ladder">See where everyone stands →</Link></p>}
         {error && <p className="notice notice-error" role="alert">{error}</p>}
         {game.notes && <div className="card" style={{ margin: "16px 0" }}><p style={{ margin: 0 }}>{game.notes}</p></div>}
 
@@ -115,6 +132,27 @@ export default async function GamePage({ params, searchParams }: { params: Promi
           )}
         </div>
 
+        {ladderSeason && (logged || seated) && (
+          <div className="card" style={{ marginTop: 16, display: "grid", gap: 12 }}>
+            <h3 style={{ margin: 0 }}>{ladderSeason.name} ladder</h3>
+            {logged ? (
+              <LoggedScores session={logged} />
+            ) : scoring?.ok ? (
+              <>
+                <p className="muted small" style={{ margin: 0 }}>Log the 4 games you played. The site works out everyone's points and updates the ladder. Only one of you needs to do this.</p>
+                <ScoreForm action={logLadderScores} players={game.players.map((p) => ({ userId: p.user_id, name: p.name }))}
+                  hidden={{ game_id: game.id }} submitLabel="Save scores" />
+              </>
+            ) : (
+              <p className="muted small" style={{ margin: 0 }}>
+                {scoring && !scoring.ok && /started/.test(scoring.reason)
+                  ? "This table counts for the ladder. Once you've played your 4 games, log them here."
+                  : scoring && !scoring.ok ? scoring.reason : null}
+              </p>
+            )}
+          </div>
+        )}
+
         {isHost && open && (
           <div className="card" style={{ marginTop: 16, display: "grid", gap: 14 }}>
             <h3 style={{ margin: 0 }}>Manage your table</h3>
@@ -152,5 +190,26 @@ export default async function GamePage({ params, searchParams }: { params: Promi
         )}
       </div>
     </section>
+  );
+}
+
+function LoggedScores({ session }: { session: LoggedSession }) {
+  const names = session.players.map((p) => p.name);
+  const order = session.players.map((p, i) => ({ ...p, points: session.points[i] })).sort((a, b) => b.points - a.points);
+  return (
+    <>
+      <ul className="ladder">
+        {order.map((p) => (
+          <li key={p.userId} className="rung" style={{ gridTemplateColumns: "1fr auto" }}>
+            <span className="name">{p.name}</span>
+            <span className={`record ${p.points > 0 ? "pts-up" : p.points < 0 ? "pts-down" : ""}`}>{p.points > 0 ? "+" : ""}{p.points} pts</span>
+          </li>
+        ))}
+      </ul>
+      <ol className="small muted" style={{ margin: 0, paddingLeft: 20 }}>
+        {session.games.map((g, i) => <li key={i}>{describeGame(g, names)}</li>)}
+      </ol>
+      <p className="muted small" style={{ margin: 0 }}>Something wrong? <Link href="/contact">Ask the club</Link> to fix it.</p>
+    </>
   );
 }

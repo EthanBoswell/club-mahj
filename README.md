@@ -30,12 +30,15 @@ Run `supabase/reservations.sql` in the SQL Editor (after `calendar.sql`). Member
 ## Flyers and Contact us
 Run `supabase/content.sql` in the SQL Editor (after `admin.sql`); it also creates the public `flyers` storage bucket. At `/admin/flyers` the admin uploads a flyer picture (JPEG, PNG or WebP, up to 4 MB, checked by its bytes) with optional dates and link; current flyers show on the home page and the calendar. `/contact` saves each message (3 per address per hour, plus a hidden spam trap) and emails it to `CONTACT_EMAIL` (or the address in `EMAIL_FROM`) with the sender as reply-to. The admin reads them at `/admin/messages`.
 
+## Ladder seasons
+Run `supabase/ladder-seasons.sql` in the SQL Editor (after `reservations.sql`). At `/admin/ladder` the admin sets up seasons of 5 to 9 weeks (starting on a Sunday, never overlapping), chooses how many sessions a week count (default 2) and how many a player needs for the average board (default 3), edits or removes logged scores, and closes a season to make it final.
+
+Players reserve a club table, play a session of 4 NMJL games, and any of the 4 at the table logs who won each game on the table page: the winner, the hand's value, who threw the winning tile (or self-drawn), and jokerless. The site works out the points (`lib/ladder.ts`): the winner collects the value from each player, the discarder pays double, everyone pays double on a self-drawn hand, jokerless doubles it all, and a wall game scores 0. `/ladder` shows two boards: points (each player's best sessions each week, added up) and average (all sessions, once a player has enough). Arrows show places moved since the week began, so names climb and drop as tables are logged. The old challenge ladder is read-only at `/ladder/classic`.
+
 ## What is in it
 - `/join`, `/signin`, `/dashboard`: accounts and member profile (level, style, city)
 - `/games`, `/games/new`, `/games/[id]`: public open invites; members post, take and release seats (4-seat cap enforced in the database)
-- `/ladder`: public standings. Members join at the bottom, challenge up to 3 spots above, the opponent accepts, one reports the result and the other confirms. If the challenger wins they take the higher rank and everyone between slides down one.
-
-All ladder changes run through database functions (see the schema), so ranks can't be edited directly from the browser.
+- `/ladder`: public season standings with movement arrows (see Ladder seasons above); `/ladder/classic` keeps the old challenge ladder's final standings.
 
 ## Ideas for next
-Admin tools to correct a result, email notifications, Stripe membership ($50/mo on the old site), event calendar, profile photos.
+Email notifications, Stripe membership ($50/mo on the old site), event calendar, profile photos.

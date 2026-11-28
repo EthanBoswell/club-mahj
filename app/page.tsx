@@ -3,10 +3,16 @@ import Image from "next/image";
 import DemoBanner from "@/components/DemoBanner";
 import Flyers from "@/components/Flyers";
 import GameCard from "@/components/GameCard";
-import { getGames, getLadder } from "@/lib/data";
+import Movement from "@/components/Movement";
+import { getGames } from "@/lib/data";
+import { getLadderView } from "@/lib/ladder-data";
+
+export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const [games, ladder] = await Promise.all([getGames(), getLadder()]);
+  const [games, ladder] = await Promise.all([getGames(), getLadderView()]);
+  const top = ladder.boards?.points.slice(0, 5) ?? [];
+  const arrows = !!ladder.boards && ladder.boards.week > 1 && !!ladder.season && ladder.today <= ladder.season.endsOn;
   return (
     <>
       <DemoBanner />
@@ -55,7 +61,7 @@ export default async function Home() {
             <div className="tile tile-gold">
               <span className="glyph" aria-hidden>🏆</span>
               <h3>Climb the ladder</h3>
-              <p className="muted">A country-club style ladder. Challenge players above you, report the result, and take their spot.</p>
+              <p className="muted">Multi-week ladder seasons. Play sessions of four NMJL games with anyone, log your scores, and watch the live standings.</p>
               <Link href="/ladder">See the ladder →</Link>
             </div>
           </div>
@@ -105,19 +111,25 @@ export default async function Home() {
           <div>
             <span className="eyebrow">Club ladder</span>
             <h2>Who is on top?</h2>
-            <p className="lede">Anyone can watch the standings. Members join at the bottom and work their way up, one challenge at a time.</p>
-            <Link className="btn btn-gold" href="/ladder">Join the ladder</Link>
+            <p className="lede">
+              {ladder.season ? `${ladder.season.name}: ` : ""}set up your own tables, play four games, and log your scores. Your best sessions each week count, so every table can move you up.
+            </p>
+            <Link className="btn btn-gold" href="/ladder">See the standings</Link>
           </div>
-          <ol className="ladder">
-            {ladder.slice(0, 5).map((r) => (
-              <li key={r.user_id} className="rung">
-                <span className="rank">{r.rank}</span>
-                <span className="name">{r.name}</span>
-                <span className="record">{r.wins}W · {r.losses}L</span>
-                <span />
-              </li>
-            ))}
-          </ol>
+          {top.length === 0 ? (
+            <div className="card"><p className="muted" style={{ margin: 0 }}>{ladder.season ? "No scores yet this season. Reserve a table and be the first." : "The next ladder season is coming soon."}</p></div>
+          ) : (
+            <ol className="ladder">
+              {top.map((r) => (
+                <li key={r.userId} className="rung">
+                  <span className="rank">{r.rank}</span>
+                  <span className="name">{r.name}</span>
+                  <span className="record">{r.total > 0 ? "+" : ""}{r.total} pts</span>
+                  <span>{arrows && <Movement moved={r.moved} />}</span>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
       </section>
     </>

@@ -1,165 +1,139 @@
 import Link from "next/link";
 import DemoBanner from "@/components/DemoBanner";
-import {
-  cancelChallenge, challenge, confirmResult, disputeResult, joinLadder, leaveLadder, reportResult, respond,
-} from "@/app/actions";
-import { getChallenges, getLadder, getUser } from "@/lib/data";
-import type { Challenge } from "@/lib/types";
+import Movement from "@/components/Movement";
+import { fmtDay } from "@/lib/calendar";
+import { getUser } from "@/lib/data";
+import { playerWeeks, seasonPhase, type Season, type Standing } from "@/lib/ladder";
+import { getLadderView } from "@/lib/ladder-data";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Ladder | Club Mahj" };
 
-const OPEN = ["pending", "accepted", "reported"];
+const PHASE_LABEL = { upcoming: "Starts soon", live: "In play", finished: "Final scores coming in", closed: "Final" } as const;
+const longDay = (ymd: string) => fmtDay(ymd, { month: "long", day: "numeric", year: "numeric" });
+const signed = (n: number) => `${n > 0 ? "+" : ""}${n}`;
 
-function ChallengeCard({ c, me }: { c: Challenge; me: string }) {
-  const iAmChallenger = c.challenger_id === me;
-  const other = iAmChallenger ? c.challenged_name : c.challenger_name;
+function Board({ rows, me, value, empty, showMoves }: {
+  rows: Standing[]; me?: string; value: (r: Standing) => string; empty: string; showMoves: boolean;
+}) {
+  if (rows.length === 0) return <div className="card"><p className="muted" style={{ margin: 0 }}>{empty}</p></div>;
   return (
-    <div className="tile challenge">
-      <strong>{c.challenger_name} challenged {c.challenged_name}</strong>
-      {c.message && <span className="muted small">“{c.message}”</span>}
+    <ol className="ladder board">
+      {rows.map((r) => (
+        <li key={r.userId} className={r.userId === me ? "rung me" : "rung"}>
+          <span className="rank">{r.rank}</span>
+          <span className="name">
+            {r.name}{r.userId === me && <span className="badge badge-pink" style={{ marginLeft: 8 }}>You</span>}
+            <span className="muted small" style={{ display: "block", fontWeight: 400 }}>{r.sessions} session{r.sessions === 1 ? "" : "s"}</span>
+          </span>
+          <span className="record">{value(r)}</span>
+          {showMoves && <span className="actions"><Movement moved={r.moved} /></span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
 
-      {c.status === "pending" && !iAmChallenger && (
-        <div className="actions">
-          <form action={respond}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="accept" value="yes" />
-            <button className="btn btn-primary btn-sm">Accept</button></form>
-          <form action={respond}><input type="hidden" name="id" value={c.id} /><input type="hidden" name="accept" value="no" />
-            <button className="btn btn-ghost btn-sm">Decline</button></form>
-        </div>
-      )}
-      {c.status === "pending" && iAmChallenger && (
-        <div className="actions">
-          <span className="badge">Waiting on {other}</span>
-          <form action={cancelChallenge}><input type="hidden" name="id" value={c.id} />
-            <button className="btn btn-ghost btn-sm">Withdraw</button></form>
-        </div>
-      )}
-      {c.status === "accepted" && (
-        <>
-          <p className="small muted" style={{ margin: 0 }}>Accepted. Play at any table, then report who finished ahead.</p>
-          <div className="actions">
-            {[{ id: c.challenger_id, n: c.challenger_name }, { id: c.challenged_id, n: c.challenged_name }].map((p) => (
-              <form key={p.id} action={reportResult}>
-                <input type="hidden" name="id" value={c.id} /><input type="hidden" name="winner" value={p.id} />
-                <button className="btn btn-gold btn-sm">{p.n} won</button>
-              </form>
-            ))}
-            {iAmChallenger && (
-              <form action={cancelChallenge}><input type="hidden" name="id" value={c.id} />
-                <button className="btn btn-ghost btn-sm">Withdraw</button></form>
-            )}
-          </div>
-        </>
-      )}
-      {c.status === "reported" && (
-        <>
-          <p className="small" style={{ margin: 0 }}>
-            Result reported: <strong>{c.winner_id === c.challenger_id ? c.challenger_name : c.challenged_name}</strong> won.
-          </p>
-          {c.reported_by !== me ? (
-            <div className="actions">
-              <form action={confirmResult}><input type="hidden" name="id" value={c.id} />
-                <button className="btn btn-primary btn-sm">Confirm result</button></form>
-              <form action={disputeResult}><input type="hidden" name="id" value={c.id} />
-                <button className="btn btn-danger btn-sm">That's not right</button></form>
-            </div>
-          ) : (
-            <span className="badge">Waiting for {other} to confirm</span>
-          )}
-        </>
-      )}
+function SeasonLinks({ seasons, current }: { seasons: Season[]; current: Season | null }) {
+  const others = seasons.filter((s) => s.id !== current?.id);
+  if (others.length === 0) return null;
+  return (
+    <div className="tile">
+      <h3>Other seasons</h3>
+      <ul className="small" style={{ paddingLeft: 18, margin: 0 }}>
+        {others.map((s) => (
+          <li key={s.id}><Link href={`/ladder?season=${s.id}`}>{s.name}</Link> <span className="muted">· {fmtDay(s.startsOn, { month: "short", year: "numeric" })}</span></li>
+        ))}
+      </ul>
     </div>
   );
 }
 
-export default async function Ladder({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
-  const [ladder, challenges, user] = await Promise.all([getLadder(), getChallenges(), getUser()]);
-  const mine = user ? ladder.find((r) => r.user_id === user.id) : undefined;
-  const myOpen = user ? challenges.filter((c) => OPEN.includes(c.status) && (c.challenger_id === user.id || c.challenged_id === user.id)) : [];
-  const busyIds = new Set(challenges.filter((c) => OPEN.includes(c.status)).flatMap((c) => [c.challenger_id, c.challenged_id]));
-  const recent = challenges.filter((c) => c.status === "completed").slice(0, 5);
+export default async function Ladder({ searchParams }: { searchParams: Promise<{ season?: string }> }) {
+  const { season: seasonId } = await searchParams;
+  const [view, user] = await Promise.all([getLadderView(seasonId), getUser()]);
+  const { season, boards, sessions, seasons, today } = view;
+  const phase = season ? seasonPhase(season, today) : null;
+  const showMoves = phase === "live" && !!boards && boards.week > 1;
+  const mine = user && season ? playerWeeks(season, sessions, user.id) : [];
+  const myRow = user ? boards?.points.find((r) => r.userId === user.id) : undefined;
 
   return (
     <>
       <DemoBanner />
       <div className="wrap page-head">
-        <div className="row">
-          <div>
-            <span className="eyebrow">Club ladder</span>
-            <h1 style={{ margin: 0 }}><span className="gold-text">The Ladder</span></h1>
+        <span className="eyebrow">Club ladder</span>
+        <h1 style={{ margin: 0 }}><span className="gold-text">{season ? season.name : "Ladder seasons"}</span></h1>
+        {season && boards && phase ? (
+          <>
             <p className="lede" style={{ marginTop: 10 }}>
-              Join at the bottom. Challenge anyone up to 3 spots above you. Win, and you take their rank.
+              {longDay(season.startsOn)} to {longDay(season.endsOn)}
+              {phase === "live" && ` · Week ${boards.week} of ${boards.weeks}`}
             </p>
-          </div>
-          {user && !mine && (
-            <form action={joinLadder}><button className="btn btn-gold">Join the ladder</button></form>
-          )}
-          {!user && <Link className="btn btn-gold" href="/signin?returnTo=/ladder">Sign in to join</Link>}
-        </div>
-        {error && <div className="notice notice-error" role="alert" style={{ marginTop: 16 }}>{error}</div>}
+            <div className="badges"><span className={phase === "live" ? "badge badge-jade" : "badge"}>{PHASE_LABEL[phase]}</span></div>
+          </>
+        ) : (
+          <p className="lede" style={{ marginTop: 10 }}>The next season hasn't been announced yet. Check the club calendar and flyers for dates.</p>
+        )}
       </div>
 
-      <div className="wrap grid" style={{ gridTemplateColumns: "minmax(0, 1.5fr) minmax(0, 1fr)", alignItems: "start", paddingBottom: 40 }}>
-        <div>
-          {ladder.length === 0 ? (
-            <div className="card"><p className="muted" style={{ margin: 0 }}>Nobody is on the ladder yet. Be rank #1.</p></div>
-          ) : (
-            <ol className="ladder">
-              {ladder.map((r) => {
-                const isMe = r.user_id === user?.id;
-                const gap = mine ? mine.rank - r.rank : 0;
-                const canChallenge = !!mine && gap >= 1 && gap <= 3 && !busyIds.has(mine.user_id) && !busyIds.has(r.user_id);
-                return (
-                  <li key={r.user_id} className={isMe ? "rung me" : "rung"}>
-                    <span className="rank">{r.rank}</span>
-                    <span className="name">{r.name}{isMe && <span className="badge badge-pink" style={{ marginLeft: 8 }}>You</span>}</span>
-                    <span className="record">{r.wins}W · {r.losses}L</span>
-                    <span className="actions">
-                      {canChallenge && (
-                        <form action={challenge}>
-                          <input type="hidden" name="target" value={r.user_id} />
-                          <button className="btn btn-primary btn-sm">Challenge</button>
-                        </form>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-          {mine && myOpen.length === 0 && (
-            <form action={leaveLadder} style={{ marginTop: 16 }}>
-              <button className="btn btn-ghost btn-sm">Leave the ladder</button>
-            </form>
+      <div className="wrap ladder-layout">
+        <div style={{ display: "grid", gap: 28 }}>
+          {season && boards && (
+            <>
+              <div>
+                <h2 style={{ marginTop: 0 }}>Points leaders</h2>
+                <p className="muted small">Each player's best {season.bestPerWeek === 1 ? "session" : `${season.bestPerWeek} sessions`} every week, added up.{showMoves && " Arrows show places moved since the week began."}</p>
+                <Board rows={boards.points} me={user?.id} value={(r) => `${signed(r.total)} pts`} showMoves={showMoves}
+                  empty={phase === "upcoming" ? `The season starts ${longDay(season.startsOn)}. Reserve a table and get your four ready.` : "No scores yet. Be the first table to log a session."} />
+              </div>
+              <div>
+                <h2>Best average</h2>
+                <p className="muted small">Average points per session, for everyone who has played at least {season.minForAverage} session{season.minForAverage === 1 ? "" : "s"}.</p>
+                <Board rows={boards.average} me={user?.id} value={(r) => `${signed(r.average)} avg`} showMoves={showMoves}
+                  empty={`Nobody has played ${season.minForAverage} sessions yet.`} />
+              </div>
+            </>
           )}
         </div>
 
         <aside className="challenge-list">
-          {user && myOpen.length > 0 && (
-            <>
-              <h3 style={{ margin: 0 }}>Your challenge</h3>
-              {myOpen.map((c) => <ChallengeCard key={c.id} c={c} me={user.id} />)}
-            </>
-          )}
-          <div className="tile tile-gold">
-            <h3>How it works</h3>
-            <ol className="small muted" style={{ paddingLeft: 18, margin: 0 }}>
-              <li>Challenge a player up to 3 spots above you.</li>
-              <li>They accept, and you both sit at a table together.</li>
-              <li>Report which of you finished ahead. The other confirms.</li>
-              <li>If the challenger wins, they take the higher rank.</li>
-            </ol>
-          </div>
-          {recent.length > 0 && (
-            <div className="tile">
-              <h3>Recent results</h3>
+          {myRow && season && (
+            <div className="tile tile-pink">
+              <h3>Your season</h3>
+              <p style={{ margin: "0 0 8px" }}>Rank <strong>#{myRow.rank}</strong> · {signed(myRow.total)} pts · {signed(myRow.average)} avg</p>
               <ul className="small" style={{ paddingLeft: 18, margin: 0 }}>
-                {recent.map((c) => (
-                  <li key={c.id}>{c.winner_id === c.challenger_id ? c.challenger_name : c.challenged_name} beat {c.winner_id === c.challenger_id ? c.challenged_name : c.challenger_name}</li>
+                {mine.map((w) => (
+                  <li key={w.week}>
+                    Week {w.week}:{" "}
+                    {w.sessions.map((s, i) => (
+                      <span key={i} className={s.counted ? undefined : "muted"} title={s.counted ? "Counts this week" : "Not one of your best this week"}>
+                        {i > 0 && ", "}<Link href={`/games/${s.gameId}`}>{signed(s.points)}</Link>{s.counted ? "" : " (not counted)"}
+                      </span>
+                    ))}
+                  </li>
                 ))}
               </ul>
             </div>
           )}
+          <div className="tile tile-gold">
+            <h3>How a season works</h3>
+            <ol className="small muted" style={{ paddingLeft: 18, margin: 0 }}>
+              <li>Reserve a table on the <Link href="/calendar">club calendar</Link> and invite three players.</li>
+              <li>Play a session of 4 games on the current NMJL card.</li>
+              <li>One of you logs who won each game on the table's page. The site works out the points.</li>
+              <li>Your best {season?.bestPerWeek ?? 2} sessions each week count. Play as often as you like.</li>
+              <li>At the end of the season, prizes go to the most points and the best average.</li>
+            </ol>
+          </div>
+          <div className="tile">
+            <h3>How points work</h3>
+            <p className="small muted" style={{ margin: 0 }}>
+              The winner collects the hand's value from each player. Whoever threw the winning tile pays double. A self-drawn hand is paid double by everyone, and a jokerless hand doubles it all. A wall game scores nothing.
+            </p>
+          </div>
+          <SeasonLinks seasons={seasons} current={season} />
+          <p className="small muted" style={{ margin: 0 }}>Looking for the old challenge ladder? <Link href="/ladder/classic">See its final standings</Link>.</p>
         </aside>
       </div>
     </>

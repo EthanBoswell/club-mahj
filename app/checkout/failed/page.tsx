@@ -10,7 +10,7 @@ export default function CheckoutFailed() {
         <h1><span className="gold-text">That did not go through</span></h1>
         <p className="lede">Your card was not charged. You can try again, or use a different card.</p>
         <div className="cta-row">
-          <Link className="btn btn-primary" href="/academy">Back to the Academy</Link>
+          <Link className="btn btn-primary" href="/calendar">Back to the calendar</Link>
         </div>
       </div>
     </section>

@@ -81,7 +81,7 @@ describe("POST /api/checkout", () => {
     configured = false;
     const res = await post({ productId: "mahj-101" });
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("https://club.example/academy?checkout=unavailable");
+    expect(res.headers.get("location")).toBe("https://club.example/calendar?checkout=unavailable");
     expect(createCheckoutSession).not.toHaveBeenCalled();
   });
 
@@ -90,7 +90,7 @@ describe("POST /api/checkout", () => {
     createCheckoutSession.mockRejectedValue(new CloverError("down", 503));
     const res = await post({ productId: "mahj-101" });
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("https://club.example/academy?checkout=error");
+    expect(res.headers.get("location")).toBe("https://club.example/calendar?checkout=error");
     expect(store.orders).toHaveLength(0);
   });
 
@@ -104,7 +104,7 @@ describe("POST /api/checkout", () => {
     vi.stubEnv("SITE_URL", "club.example/");
     configured = false;
     const res = await post({ productId: "mahj-101" });
-    expect(res.headers.get("location")).toBe("https://club.example/academy?checkout=unavailable");
+    expect(res.headers.get("location")).toBe("https://club.example/calendar?checkout=unavailable");
   });
 
   it("does not record an order if something other than Clover fails", async () => {

@@ -16,7 +16,7 @@ export const KIND_LABEL: Record<SessionKind, string> = {
 export const KIND_HELP: Record<SessionKind, string> = {
   open_play: "Open tables members can reserve to play with friends.",
   set_table: "A table the club runs at a set time.",
-  lesson: "A private lesson or class, booked through the Academy.",
+  lesson: "A private lesson or class, booked and paid for from the calendar.",
 };
 
 export type Session = {
@@ -103,7 +103,7 @@ export function sessionsFromForm(f: SessionForm, seriesId: () => string): NewSes
   const tables = Number(f.tables);
   if (!Number.isInteger(tables) || tables < 1 || tables > CLUB_TABLES) return `Pick between 1 and ${CLUB_TABLES} tables.`;
   const productId = kind === "lesson" ? f.productId.trim() || null : null;
-  if (productId && !getProduct(productId)) return "Pick an Academy course for this lesson.";
+  if (productId && !getProduct(productId)) return "Pick a course for this lesson.";
   const weeks = Number(f.repeatWeeks || 1);
   if (!Number.isInteger(weeks) || weeks < 1 || weeks > MAX_REPEAT_WEEKS) return `Repeat for 1 to ${MAX_REPEAT_WEEKS} weeks.`;
 

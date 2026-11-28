@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { isConfigured } from "@/lib/supabase/config";
+import { parseClubLocal } from "@/lib/time";
 
 async function authed(returnTo: string) {
   if (!isConfigured) redirect(`${returnTo}?error=${encodeURIComponent("Preview mode: connect Supabase to turn this on.")}`);
@@ -19,9 +20,8 @@ const fail = (path: string, message: string): never =>
 export async function createGame(formData: FormData) {
   const { supabase, user } = await authed("/games/new");
   const when = String(formData.get("starts_at") ?? "");
-  const tz = Number(formData.get("tz_offset") ?? 0); // minutes, from the browser
-  const startsAt = new Date(new Date(when + "Z").getTime() + tz * 60000);
-  if (!when || isNaN(startsAt.getTime())) return fail("/games/new", "Pick a date and time.");
+  const startsAt = parseClubLocal(when); // what they typed is the club's local time
+  if (!startsAt) return fail("/games/new", "Pick a date and time.");
 
   const { data, error } = await supabase
     .from("games")

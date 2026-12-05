@@ -12,10 +12,12 @@ export async function startCheckout(input: {
   user: { id: string; email: string } | null;
   origin: string;
   backTo: string;
+  /** For an open-play drop-in fee: the request to join a table that it pays for. */
+  tableRequestId?: string;
 }): Promise<string> {
-  const { product, quantity, user, origin, backTo } = input;
+  const { product, quantity, user, origin, backTo, tableRequestId } = input;
   const store = getOrderStore();
-  if (!cloverConfig() || !store) return `${origin}${backTo}?checkout=unavailable`;
+  if (!cloverConfig() || !store) return `${origin}${backTo}${backTo.includes("?") ? "&" : "?"}checkout=unavailable`;
 
   let session;
   try {
@@ -27,7 +29,7 @@ export async function startCheckout(input: {
     });
   } catch (e) {
     // Clover being down or rejecting the request should show a message, not an error page.
-    if (e instanceof CloverError) return `${origin}${backTo}?checkout=error`;
+    if (e instanceof CloverError) return `${origin}${backTo}${backTo.includes("?") ? "&" : "?"}checkout=error`;
     throw e;
   }
 
@@ -38,6 +40,7 @@ export async function startCheckout(input: {
     cloverSessionId: session.checkoutSessionId,
     email: user?.email || null,
     userId: user?.id ?? null,
+    ...(tableRequestId ? { tableRequestId } : {}),
   });
   return session.href;
 }

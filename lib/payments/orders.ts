@@ -14,9 +14,11 @@ export type Order = {
   userId: string | null;
   /** Set once the order's effect (for a membership, the extra month) has been applied. */
   fulfilledAt: string | null;
+  /** For an open-play drop-in fee: the request to join a table that it pays for. */
+  tableRequestId?: string | null;
 };
 
-export type NewOrder = Pick<Order, "productId" | "quantity" | "amountCents" | "cloverSessionId" | "email" | "userId">;
+export type NewOrder = Pick<Order, "productId" | "quantity" | "amountCents" | "cloverSessionId" | "email" | "userId" | "tableRequestId">;
 
 export interface OrderStore {
   create(order: NewOrder): Promise<Order>;
@@ -32,13 +34,13 @@ export interface OrderStore {
 type Row = {
   id: string; product_id: string; quantity: number; amount_cents: number; status: OrderStatus;
   clover_session_id: string; clover_payment_id: string | null; email: string | null; user_id: string | null;
-  fulfilled_at: string | null;
+  fulfilled_at: string | null; table_request_id?: string | null;
 };
 
 const toOrder = (r: Row): Order => ({
   id: r.id, productId: r.product_id, quantity: r.quantity, amountCents: r.amount_cents, status: r.status,
   cloverSessionId: r.clover_session_id, cloverPaymentId: r.clover_payment_id, email: r.email, userId: r.user_id,
-  fulfilledAt: r.fulfilled_at,
+  fulfilledAt: r.fulfilled_at, tableRequestId: r.table_request_id ?? null,
 });
 
 // Uses the service-role key, which bypasses row-level security. Server-only: never import
@@ -54,6 +56,8 @@ export function getOrderStore(): OrderStore | null {
       const { data, error } = await db.from("orders").insert({
         product_id: o.productId, quantity: o.quantity, amount_cents: o.amountCents,
         clover_session_id: o.cloverSessionId, email: o.email, user_id: o.userId,
+        // Only drop-in orders set this, so other payments keep working before table-requests.sql is run.
+        ...(o.tableRequestId ? { table_request_id: o.tableRequestId } : {}),
       }).select().single();
       if (error) throw new Error(`orders insert failed: ${error.message}`);
       return toOrder(data as Row);

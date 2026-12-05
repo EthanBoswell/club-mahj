@@ -1,8 +1,8 @@
 import { getProduct } from "./payments/catalog";
 import { CLUB_TZ, parseClubLocal } from "./time";
 
-/** The club owns 4 tables. Sessions at the same time can never take more than this between them. */
-export const CLUB_TABLES = 4;
+/** The club owns 3 tables. Sessions at the same time can never take more than this between them. */
+export const CLUB_TABLES = 3;
 export const MAX_REPEAT_WEEKS = 26;
 
 export type SessionKind = "open_play" | "set_table" | "lesson";
@@ -120,7 +120,7 @@ export function sessionsFromForm(f: SessionForm, seriesId: () => string): NewSes
 }
 
 /**
- * Makes sure adding (or changing) sessions never books more than the club's 4 tables at once.
+ * Makes sure adding (or changing) sessions never books more than the club's tables at once.
  * `existing` is every scheduled session that could overlap; `ignore` leaves out the one being edited.
  * Returns an error naming the first clash, or null.
  */

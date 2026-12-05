@@ -4,8 +4,8 @@
 --   open_play  - open tables that members reserve to play with friends (reserving arrives in phase 3)
 --   set_table  - a table at a set time the club runs (a social, a themed night)
 --   lesson     - a private lesson or class, booked and paid through the Academy
--- The club has 4 tables. "tables" is how many a session takes; the server checks that sessions at
--- the same time never add up to more than 4. Anyone can read the calendar; only the server writes it.
+-- The club has 3 tables. "tables" is how many a session takes; the server checks that sessions at
+-- the same time never add up to more than 3. Anyone can read the calendar; only the server writes it.
 
 create table public.sessions (
   id uuid primary key default gen_random_uuid(),
@@ -13,7 +13,7 @@ create table public.sessions (
   title text not null check (length(title) between 1 and 80),
   starts_at timestamptz not null,
   ends_at timestamptz not null,
-  tables int not null default 4 check (tables between 1 and 4),
+  tables int not null default 3 check (tables between 1 and 3),
   product_id text,
   details text,
   series_id uuid,

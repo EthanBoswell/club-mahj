@@ -3,7 +3,7 @@ import { addDays, byDay, clubDate, isDate, sessionsFromForm, tableClash, weekOf,
 
 const form = (over: Partial<SessionForm> = {}): SessionForm => ({
   kind: "open_play", title: "", date: "2026-12-01", start: "18:00", end: "21:00",
-  tables: "4", productId: "", details: "", repeatWeeks: "1", ...over,
+  tables: "3", productId: "", details: "", repeatWeeks: "1", ...over,
 });
 const series = () => "series-1";
 
@@ -44,7 +44,7 @@ describe("club dates", () => {
 describe("the admin's session form", () => {
   it("makes one session in Eastern time, titled by its kind when left blank", () => {
     expect(sessionsFromForm(form(), series)).toEqual([{
-      kind: "open_play", title: "Open play", tables: 4, productId: null, details: null, seriesId: null,
+      kind: "open_play", title: "Open play", tables: 3, productId: null, details: null, seriesId: null,
       startsAt: "2026-12-01T23:00:00.000Z", endsAt: "2026-12-02T02:00:00.000Z",
     }]);
   });
@@ -69,8 +69,8 @@ describe("the admin's session form", () => {
     [{ date: "2026-13-01" }, /date/],
     [{ start: "25:00" }, /start and end/],
     [{ end: "17:00" }, /end after/],
-    [{ tables: "5" }, /between 1 and 4/],
-    [{ tables: "0" }, /between 1 and 4/],
+    [{ tables: "4" }, /between 1 and 3/],
+    [{ tables: "0" }, /between 1 and 3/],
     [{ repeatWeeks: "27" }, /1 to 26/],
     [{ title: "x".repeat(81) }, /80/],
   ])("refuses %o", (over, msg) => {
@@ -78,31 +78,31 @@ describe("the admin's session form", () => {
   });
 });
 
-describe("the club's 4 tables", () => {
+describe("the club's 3 tables", () => {
   const slot = (start: string, end: string, tables: number) => ({ startsAt: start, endsAt: end, tables });
 
-  it("allows sessions that fit in the 4 tables", () => {
-    expect(tableClash([session({ tables: 2 })], [slot("2026-12-01T23:00:00.000Z", "2026-12-02T01:00:00.000Z", 2)])).toBeNull();
+  it("allows sessions that fit in the 3 tables", () => {
+    expect(tableClash([session({ tables: 2 })], [slot("2026-12-01T23:00:00.000Z", "2026-12-02T01:00:00.000Z", 1)])).toBeNull();
   });
 
-  it("refuses a fifth table and says how many are free", () => {
-    const msg = tableClash([session({ tables: 3 })], [slot("2026-12-02T00:00:00.000Z", "2026-12-02T01:00:00.000Z", 2)]);
-    expect(msg).toMatch(/Tuesday, December 1 at 7:00 PM: 3 of the club's 4 tables are already booked, so only 1 is free/);
+  it("refuses a fourth table and says how many are free", () => {
+    const msg = tableClash([session({ tables: 2 })], [slot("2026-12-02T00:00:00.000Z", "2026-12-02T01:00:00.000Z", 2)]);
+    expect(msg).toMatch(/Tuesday, December 1 at 7:00 PM: 2 of the club's 3 tables are already booked, so only 1 is free/);
   });
 
   it("only counts sessions that really overlap, and not cancelled ones", () => {
-    const before = session({ id: "a", tables: 4, startsAt: "2026-12-01T20:00:00.000Z", endsAt: "2026-12-01T23:00:00.000Z" });
-    const cancelled = session({ id: "b", tables: 4, status: "cancelled" });
-    expect(tableClash([before, cancelled], [slot("2026-12-01T23:00:00.000Z", "2026-12-02T02:00:00.000Z", 4)])).toBeNull();
+    const before = session({ id: "a", tables: 3, startsAt: "2026-12-01T20:00:00.000Z", endsAt: "2026-12-01T23:00:00.000Z" });
+    const cancelled = session({ id: "b", tables: 3, status: "cancelled" });
+    expect(tableClash([before, cancelled], [slot("2026-12-01T23:00:00.000Z", "2026-12-02T02:00:00.000Z", 3)])).toBeNull();
   });
 
   it("finds the busiest moment, not just the start", () => {
-    const a = session({ id: "a", tables: 2, startsAt: "2026-12-01T23:00:00.000Z", endsAt: "2026-12-02T00:00:00.000Z" });
-    const b = session({ id: "b", tables: 3, startsAt: "2026-12-02T01:00:00.000Z", endsAt: "2026-12-02T02:00:00.000Z" });
-    expect(tableClash([a, b], [slot("2026-12-01T22:00:00.000Z", "2026-12-02T03:00:00.000Z", 2)])).toMatch(/8:00 PM: 3 of/);
+    const a = session({ id: "a", tables: 1, startsAt: "2026-12-01T23:00:00.000Z", endsAt: "2026-12-02T00:00:00.000Z" });
+    const b = session({ id: "b", tables: 2, startsAt: "2026-12-02T01:00:00.000Z", endsAt: "2026-12-02T02:00:00.000Z" });
+    expect(tableClash([a, b], [slot("2026-12-01T22:00:00.000Z", "2026-12-02T03:00:00.000Z", 2)])).toMatch(/8:00 PM: 2 of/);
   });
 
   it("leaves out the session being edited", () => {
-    expect(tableClash([session({ tables: 4 })], [slot("2026-12-01T23:00:00.000Z", "2026-12-02T02:00:00.000Z", 4)], "s1")).toBeNull();
+    expect(tableClash([session({ tables: 3 })], [slot("2026-12-01T23:00:00.000Z", "2026-12-02T02:00:00.000Z", 3)], "s1")).toBeNull();
   });
 });

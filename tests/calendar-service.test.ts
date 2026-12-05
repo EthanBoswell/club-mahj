@@ -24,7 +24,7 @@ function fakeCalendar(initial: Session[] = []) {
 }
 
 const form = (over: Partial<SessionForm> = {}): SessionForm => ({
-  kind: "open_play", title: "", date: "2026-12-01", start: "18:00", end: "21:00", tables: "4", productId: "", details: "", repeatWeeks: "1", ...over,
+  kind: "open_play", title: "", date: "2026-12-01", start: "18:00", end: "21:00", tables: "3", productId: "", details: "", repeatWeeks: "1", ...over,
 });
 
 describe("calendar admin", () => {

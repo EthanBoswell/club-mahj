@@ -4,7 +4,7 @@ import type { CalendarStore } from "./calendar-store";
 
 export type Result = { ok: boolean; message: string };
 
-/** Adds one session, or a weekly series, after checking the club's 4 tables. */
+/** Adds one session, or a weekly series, after checking the club's tables. */
 export async function addSessions(store: CalendarStore, form: SessionForm, adminId: string, newId: () => string = randomUUID): Promise<Result> {
   const sessions = sessionsFromForm(form, newId);
   if (typeof sessions === "string") return { ok: false, message: sessions };
@@ -16,7 +16,7 @@ export async function addSessions(store: CalendarStore, form: SessionForm, admin
   return { ok: true, message: sessions.length > 1 ? `Added ${sessions.length} weekly sessions.` : "Session added." };
 }
 
-/** Changes one session (its series stays the same), after checking the club's 4 tables. */
+/** Changes one session (its series stays the same), after checking the club's tables. */
 export async function editSession(store: CalendarStore, id: string, form: Omit<SessionForm, "repeatWeeks">): Promise<Result> {
   const current = await store.get(id);
   if (!current) return { ok: false, message: "That session was not found." };

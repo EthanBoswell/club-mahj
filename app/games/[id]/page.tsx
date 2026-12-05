@@ -19,7 +19,7 @@ import { SKILL_LABEL, STYLE_LABEL } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-type Search = { error?: string; reserved?: string; saved?: string; moved?: string; scored?: string; asked?: string; withdrawn?: string; answered?: string; checkout?: string };
+type Search = { error?: string; reserved?: string; saved?: string; moved?: string; scored?: string; asked?: string; held?: string; withdrawn?: string; answered?: string; checkout?: string };
 
 /** Open-play sessions from 24 hours out to 8 weeks ahead that still have a free table. */
 async function movableSessions(currentSession: string | null | undefined, now: Date): Promise<Session[]> {
@@ -34,7 +34,7 @@ async function movableSessions(currentSession: string | null | undefined, now: D
 
 export default async function GamePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Search> }) {
   const { id } = await params;
-  const { error, reserved, saved, moved, scored, asked, withdrawn, answered, checkout } = await searchParams;
+  const { error, reserved, saved, moved, scored, asked, held: heldNotice, withdrawn, answered, checkout } = await searchParams;
   const [game, user] = await Promise.all([getGame(id), getUser()]);
   if (!game) notFound();
 
@@ -91,6 +91,7 @@ export default async function GamePage({ params, searchParams }: { params: Promi
         </div>
         {reserved && <p className="notice notice-info" role="status">Your table is reserved. Other players can now see it on the calendar and ask to join; you'll get an email for each request. You can also copy the invite link below and send it to friends. Changed your mind? Use <strong>Cancel my table</strong> further down.</p>}
         {asked && <p className="notice notice-info" role="status">Request sent. We've emailed the host, and you'll get an email when they answer.</p>}
+        {heldNotice && <p className="notice notice-info" role="status">Your seat is held. Pay the drop-in fee below to take it.</p>}
         {withdrawn && <p className="notice notice-info" role="status">Your request is withdrawn.</p>}
         {answered === "seated" && <p className="notice notice-info" role="status">Accepted. They're at your table now.</p>}
         {answered === "accepted" && <p className="notice notice-info" role="status">Accepted. Their seat is held until they pay the drop-in fee.</p>}
@@ -106,7 +107,7 @@ export default async function GamePage({ params, searchParams }: { params: Promi
         {isHost && open && token && (
           <div className="card" style={{ marginTop: 16, display: "grid", gap: 10 }}>
             <h3 style={{ margin: 0 }}>Invite friends</h3>
-            <p className="muted small" style={{ margin: 0 }}>Anyone with this link and an approved Club Mahj account can take a seat straight away, member or not, without the drop-in fee. Everyone else asks to join and waits for you to accept.</p>
+            <p className="muted small" style={{ margin: 0 }}>Send this to the friends you want at your table: no need to accept them. Members take a seat straight away. Anyone else with a Club Mahj account gets a held seat and pays the drop-in fee to take it. People without the link ask to join and wait for you to accept.</p>
             <CopyLink url={inviteUrl(siteBase(), token)} />
           </div>
         )}
@@ -279,7 +280,7 @@ function AskToJoin({ state, gameId, started, member }: { state: AskState; gameId
     case "pay":
       return (
         <div className="stack">
-          <p style={{ margin: 0 }}>The host accepted you! Your seat is held. Pay the {formatPrice(state.feeCents)} drop-in fee to take it.</p>
+          <p style={{ margin: 0 }}>You're in! Your seat is held. Pay the {formatPrice(state.feeCents)} drop-in fee to take it.</p>
           <div className="actions">
             <form action="/api/table-fee" method="post">
               <input type="hidden" name="request_id" value={state.requestId} />

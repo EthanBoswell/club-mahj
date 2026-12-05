@@ -3,11 +3,16 @@ import { notFound, redirect } from "next/navigation";
 import { joinWithInvite } from "@/app/actions";
 import { getGameForInvite, getUser } from "@/lib/data";
 import { fmtWhen } from "@/lib/time";
+import { isMember, memberStanding } from "@/lib/members";
+import { formatPrice } from "@/lib/payments/catalog";
+import { getMembershipStore } from "@/lib/payments/memberships";
+import { DEFAULT_DROP_IN_FEE_CENTS } from "@/lib/table-requests";
+import { getTableRequestStore } from "@/lib/table-requests-store";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "You're invited | Club Mahj" };
 
-/** Where an invite link lands. Anyone with an approved account can join, member or not. */
+/** Where an invite link lands. Members take a seat free; anyone else with an account pays the drop-in fee. */
 export default async function Invite({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ error?: string }> }) {
   const { token } = await params;
   const { error } = await searchParams;
@@ -18,7 +23,15 @@ export default async function Invite({ params, searchParams }: { params: Promise
   const here = `/t/${token}`;
   const left = game.seats - game.players.length;
   const status = user?.profile?.member_status;
-  const over = game.status !== "open" || new Date(game.starts_at) <= new Date();
+  const now = new Date();
+  const over = game.status !== "open" || new Date(game.starts_at) <= now;
+  const memberships = getMembershipStore();
+  const member = !!user && isMember(memberStanding(status, memberships ? await memberships.get(user.id) : null, now));
+  const requests = getTableRequestStore();
+  const fee = requests ? await requests.dropInFee() : DEFAULT_DROP_IN_FEE_CENTS;
+  // Old tables from before the calendar never charge.
+  const pays = !!game.session_id && fee > 0;
+  const feeLine = pays ? `Members play free. Everyone else pays the ${formatPrice(fee)} open play drop-in fee to take the seat.` : "";
 
   return (
     <section className="section">
@@ -35,20 +48,19 @@ export default async function Invite({ params, searchParams }: { params: Promise
             <p className="muted" style={{ margin: 0 }}>Sorry, every seat is taken.</p>
           ) : !user ? (
             <>
-              <p style={{ margin: 0 }}>You need a Club Mahj account, approved by the club, to take a seat. Guests don't pay for open play.</p>
+              <p style={{ margin: 0 }}>You need a Club Mahj account to take a seat. {feeLine}</p>
               <div className="actions">
                 <Link className="btn btn-primary" href={`/join?returnTo=${encodeURIComponent(here)}`}>Create an account</Link>
                 <Link className="btn btn-ghost" href={`/signin?returnTo=${encodeURIComponent(here)}`}>Sign in</Link>
               </div>
             </>
-          ) : status === "pending" ? (
-            <p style={{ margin: 0 }}>Your account is waiting for the club to approve it. Once it's approved, open this link again to take your seat.</p>
           ) : status === "rejected" ? (
             <p style={{ margin: 0 }}>Your account wasn't approved, so you can't join through this link. Please contact the club.</p>
           ) : (
             <form action={joinWithInvite}>
               <input type="hidden" name="token" value={token} />
-              <button className="btn btn-primary" type="submit">Take a seat</button>
+              {pays && !member && <p style={{ marginTop: 0 }}>We'll hold your seat, then you pay the {formatPrice(fee)} drop-in fee with Clover to take it.</p>}
+              <button className="btn btn-primary" type="submit">{pays && !member ? "Hold my seat" : "Take a seat"}</button>
             </form>
           )}
         </div>

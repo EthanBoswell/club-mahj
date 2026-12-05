@@ -37,5 +37,13 @@ export function reserveState(
   return member ? { kind: "reserve", left } : { kind: "members_only", left };
 }
 
+/** The confirm page for reserving a table at a session. Opening it reserves nothing. */
+export const reserveHref = (sessionId: string, week?: string) =>
+  `/calendar/reserve?session=${encodeURIComponent(sessionId)}${week ? `&week=${encodeURIComponent(week)}` : ""}`;
+
+/** Where Back and Cancel on the confirm page go: the calendar week the member came from. */
+export const calendarHref = (week?: string | null) =>
+  week && /^\d{4}-\d{2}-\d{2}$/.test(week) ? `/calendar?week=${week}` : "/calendar";
+
 /** The address a host shares so friends can join their table. */
 export const inviteUrl = (base: string, token: string) => `${base}/t/${token}`;

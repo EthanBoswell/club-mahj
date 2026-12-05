@@ -11,6 +11,7 @@ import { getLadderStore } from "@/lib/ladder-store";
 import { logScores } from "@/lib/ladder-service";
 import { emailConfigured, sendEmail } from "@/lib/email/send";
 import { siteBase } from "@/lib/site";
+import { reserveHref } from "@/lib/reservations";
 
 async function authed(returnTo: string) {
   if (!isConfigured) redirect(`${returnTo}?error=${encodeURIComponent("Preview mode: connect Supabase to turn this on.")}`);
@@ -34,13 +35,22 @@ function refresh(id?: string) {
   if (id) revalidatePath(`/games/${id}`);
 }
 
+/**
+ * The final step of reserving: the member has seen the session and pressed Confirm on
+ * /calendar/reserve. This is the only place a table is created, so leaving that page (Back,
+ * Cancel, or just closing it) never holds a table.
+ */
 export async function reserveTable(formData: FormData) {
-  const sessionId = String(formData.get("session_id"));
+  const sessionId = String(formData.get("session_id") ?? "");
   const week = String(formData.get("week") ?? "");
-  const back = week ? `/calendar?week=${encodeURIComponent(week)}&` : "/calendar?";
-  const { supabase } = await authed("/calendar");
-  const { data, error } = await supabase.rpc("reserve_table", { s: sessionId, table_title: null, table_notes: null });
-  if (error) redirect(`${back}error=${encodeURIComponent(error.message)}`);
+  const confirmPage = reserveHref(sessionId, week);
+  const { supabase } = await authed(confirmPage);
+  const { data, error } = await supabase.rpc("reserve_table", {
+    s: sessionId,
+    table_title: String(formData.get("title") ?? "").trim().slice(0, 80) || null,
+    table_notes: String(formData.get("notes") ?? "").trim().slice(0, 500) || null,
+  });
+  if (error) redirect(`${confirmPage}&error=${encodeURIComponent(error.message)}`);
   refresh(data as string);
   redirect(`/games/${data}?reserved=1`);
 }

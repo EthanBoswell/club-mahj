@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { reserveTable } from "@/app/actions";
 import DemoBanner from "@/components/DemoBanner";
 import Flyers from "@/components/Flyers";
 import WeekCalendar from "@/components/WeekCalendar";
@@ -9,7 +8,7 @@ import { getReservations, getUser } from "@/lib/data";
 import { memberStanding } from "@/lib/members";
 import { formatPrice, getProduct } from "@/lib/payments/catalog";
 import { getMembershipStore } from "@/lib/payments/memberships";
-import { reserveState, type ReserveState } from "@/lib/reservations";
+import { reserveHref, reserveState, type ReserveState } from "@/lib/reservations";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Club calendar | Club Mahj", description: "Open play, club tables, lessons and classes at Club Mahj." };
@@ -33,10 +32,8 @@ function Reserve({ s, state, week }: { s: Session; state: ReserveState | null; w
       return (
         <>
           {left}
-          <form action={reserveTable}>
-            <input type="hidden" name="session_id" value={s.id} /><input type="hidden" name="week" value={week} />
-            <button className="btn btn-primary btn-sm" type="submit">Reserve a table</button>
-          </form>
+          {/* Nothing is reserved yet: the next page asks the member to confirm, or go back. */}
+          <Link className="btn btn-primary btn-sm" href={reserveHref(s.id, week)}>Reserve a table</Link>
         </>
       );
     case "yours":
@@ -58,7 +55,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const week = weekStart(isDate(asked) ? asked : clubDate(now));
   const store = getCalendarStore();
   const { from, to } = weekOf(week);
-  const sessions = store ? await store.between(from, to) : demoSessions(now).filter((s) => s.startsAt < to.toISOString() && s.endsAt > from.toISOString());
+  // Cancelled sessions come off the public calendar; the admin calendar still lists them so they can be restored.
+  const sessions = (store ? await store.between(from, to) : demoSessions(now).filter((s) => s.startsAt < to.toISOString() && s.endsAt > from.toISOString()))
+    .filter((s) => s.status !== "cancelled");
   const [reserved, user] = await Promise.all([getReservations(sessions.filter((s) => s.kind === "open_play").map((s) => s.id)), getUser()]);
   const memberships = getMembershipStore();
   const viewer = user

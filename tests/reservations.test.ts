@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canChangeTable, inviteUrl, reserveState } from "@/lib/reservations";
+import { calendarHref, canChangeTable, inviteUrl, reserveHref, reserveState } from "@/lib/reservations";
 
 const NOW = new Date("2026-12-01T15:00:00.000Z");
 const session = { kind: "open_play" as const, status: "scheduled" as const, startsAt: "2026-12-03T23:00:00.000Z", tables: 2 };
@@ -47,5 +47,18 @@ describe("changing a table", () => {
 
   it("builds the invite link", () => {
     expect(inviteUrl("https://clubmahj.com", "abc123")).toBe("https://clubmahj.com/t/abc123");
+  });
+});
+
+describe("the reserve confirm page links", () => {
+  it("sends Reserve to the confirm page, keeping the week", () => {
+    expect(reserveHref("abc", "2026-11-29")).toBe("/calendar/reserve?session=abc&week=2026-11-29");
+    expect(reserveHref("abc")).toBe("/calendar/reserve?session=abc");
+  });
+
+  it("sends Back and Cancel to the same calendar week, and ignores anything odd", () => {
+    expect(calendarHref("2026-11-29")).toBe("/calendar?week=2026-11-29");
+    expect(calendarHref("https://evil.example")).toBe("/calendar");
+    expect(calendarHref(undefined)).toBe("/calendar");
   });
 });

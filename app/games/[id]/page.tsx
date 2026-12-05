@@ -80,7 +80,7 @@ export default async function GamePage({ params, searchParams }: { params: Promi
           {!fromCalendar && <span className="badge badge-jade">{SKILL_LABEL[game.skill]}</span>}
           <span className="badge badge-pink">{!open ? "Cancelled" : full ? "Table full" : `${game.seats - taken} seat${game.seats - taken > 1 ? "s" : ""} open`}</span>
         </div>
-        {reserved && <p className="notice notice-info" role="status">Your table is reserved. Copy the invite link below and send it to the friends you want to play with.</p>}
+        {reserved && <p className="notice notice-info" role="status">Your table is reserved. Copy the invite link below and send it to the friends you want to play with. Changed your mind? Use <strong>Cancel my table</strong> further down.</p>}
         {saved && <p className="notice notice-info" role="status">Table updated.</p>}
         {moved && <p className="notice notice-info" role="status">Table moved. Everyone at it moved with it.</p>}
         {scored && <p className="notice notice-info" role="status">Scores saved. <Link href="/ladder">See where everyone stands →</Link></p>}

@@ -1,5 +1,6 @@
 import { createClient } from "./supabase/server";
 import { isConfigured } from "./supabase/config";
+import type { TableRequest } from "./table-requests";
 import type { Challenge, Game, LadderRow, Profile } from "./types";
 
 const day = 86400000;
@@ -102,14 +103,55 @@ export async function getChallenges(): Promise<Challenge[]> {
   }));
 }
 
-/** Open tables reserved in each of these calendar sessions. */
-export async function getReservations(sessionIds: string[]): Promise<Map<string, { gameId: string; hostId: string }[]>> {
-  const map = new Map<string, { gameId: string; hostId: string }[]>(sessionIds.map((id) => [id, []]));
+export type ReservedTable = { gameId: string; hostId: string; hostName: string; title: string; players: number; seats: number };
+
+/** Open tables reserved in each of these calendar sessions, with who reserved them. */
+export async function getReservations(sessionIds: string[]): Promise<Map<string, ReservedTable[]>> {
+  const map = new Map<string, ReservedTable[]>(sessionIds.map((id) => [id, []]));
   if (!isConfigured || sessionIds.length === 0) return map;
   const supabase = await createClient();
-  const { data } = await supabase.from("games").select("id, host_id, session_id").in("session_id", sessionIds).eq("status", "open");
-  for (const g of (data ?? []) as { id: string; host_id: string; session_id: string }[]) map.get(g.session_id)?.push({ gameId: g.id, hostId: g.host_id });
+  const { data } = await supabase
+    .from("games")
+    .select("id, host_id, session_id, title, seats, created_at, host:profiles!games_host_id_fkey(display_name), game_players(user_id)")
+    .in("session_id", sessionIds)
+    .eq("status", "open")
+    .order("created_at");
+  type Row = { id: string; host_id: string; session_id: string; title: string; seats: number; host: { display_name: string } | { display_name: string }[] | null; game_players: { user_id: string }[] | null };
+  for (const g of (data ?? []) as unknown as Row[]) {
+    map.get(g.session_id)?.push({
+      gameId: g.id, hostId: g.host_id, hostName: one(g.host)?.display_name ?? "A member", title: g.title,
+      players: g.game_players?.length ?? 0, seats: g.seats,
+    });
+  }
   return map;
+}
+
+/** Seats taken at a table, counting seats held for people who still owe the drop-in fee. */
+export async function getSeatsTaken(game: Game): Promise<number> {
+  if (!isConfigured) return game.players.length;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("seats_taken", { g: game.id });
+  return error || typeof data !== "number" ? game.players.length : Math.max(data, game.players.length);
+}
+
+/**
+ * Requests to join a table that the viewer may see: the host sees all of them, anyone else only
+ * their own (row-level security decides).
+ */
+export async function getTableRequests(gameId: string): Promise<TableRequest[]> {
+  if (!isConfigured) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("table_requests")
+    .select("id, game_id, user_id, note, status, fee_cents, created_at, profiles(display_name)")
+    .eq("game_id", gameId)
+    .order("created_at");
+  // Before supabase/table-requests.sql has been run the table is missing: no requests.
+  if (error) return [];
+  return ((data ?? []) as any[]).map((r) => ({
+    id: r.id, gameId: r.game_id, userId: r.user_id, name: one(r.profiles as { display_name: string } | null)?.display_name ?? "Someone",
+    note: r.note, status: r.status, feeCents: r.fee_cents, createdAt: r.created_at,
+  }));
 }
 
 /** The host's invite token for their table (null for anyone else). */

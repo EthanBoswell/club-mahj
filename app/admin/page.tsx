@@ -33,6 +33,11 @@ export default async function AdminHome() {
             <p className="muted small">Run a sale price for a set time. Everyone who pays during the sale gets it.</p>
             <Link href="/admin/pricing">Set a sale →</Link>
           </div>
+          <div className="tile">
+            <h3>Drop-in fee</h3>
+            <p className="muted small">What non-members pay when a host accepts them at an open play table. $10 unless you change it.</p>
+            <Link href="/admin/pricing#drop-in">Change the fee →</Link>
+          </div>
           <div className="tile tile-pink">
             <h3>Club calendar</h3>
             <p className="muted small">Publish open play, club tables, lessons and classes, once or every week.</p>

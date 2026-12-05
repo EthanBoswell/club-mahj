@@ -16,6 +16,9 @@ import { clubDate } from "@/lib/calendar";
 import type { SeasonForm } from "@/lib/ladder";
 import { getLadderStore } from "@/lib/ladder-store";
 import { setupMessage } from "@/lib/setup-hint";
+import { formatPrice } from "@/lib/payments/catalog";
+import { parseDropInFee } from "@/lib/table-requests";
+import { getTableRequestStore } from "@/lib/table-requests-store";
 import { createSeason, editSeason, endSeason, fixScores, reopenSeason, removeScores } from "@/lib/ladder-service";
 
 const back = (path: string, r: Result): never =>
@@ -80,6 +83,22 @@ export async function updateSale(formData: FormData) {
   revalidatePath(PRICING);
   revalidatePath("/membership");
   back(PRICING, r);
+}
+
+export async function updateDropInFee(formData: FormData) {
+  await requireAdmin(PRICING);
+  const store = getTableRequestStore();
+  if (!store) return back(PRICING, { ok: false, message: "Add SUPABASE_SERVICE_ROLE_KEY to turn on admin changes." });
+  const cents = parseDropInFee(String(formData.get("fee") ?? ""));
+  if (typeof cents === "string") return back(PRICING, { ok: false, message: cents });
+  try {
+    await store.saveDropInFee(cents);
+  } catch (e) {
+    console.error(e);
+    return back(PRICING, { ok: false, message: "The fee couldn't be saved. Has supabase/table-requests.sql been run?" });
+  }
+  revalidatePath(PRICING);
+  back(PRICING, { ok: true, message: cents === 0 ? "Drop-in is now free: accepted guests are seated straight away." : `Drop-in fee is now ${formatPrice(cents)}.` });
 }
 
 // ---------- Calendar ----------

@@ -12,6 +12,9 @@ import { logScores } from "@/lib/ladder-service";
 import { emailConfigured, sendEmail } from "@/lib/email/send";
 import { siteBase } from "@/lib/site";
 import { reserveHref } from "@/lib/reservations";
+import { joinRequestEmail, requestAnswerEmail } from "@/lib/table-requests";
+import { getTableRequestStore } from "@/lib/table-requests-store";
+import { fmtWhen } from "@/lib/time";
 
 async function authed(returnTo: string) {
   if (!isConfigured) redirect(`${returnTo}?error=${encodeURIComponent("Preview mode: connect Supabase to turn this on.")}`);
@@ -101,6 +104,82 @@ export async function takeSeat(formData: FormData) {
   revalidatePath(`/games/${id}`);
   revalidatePath("/games");
   redirect(`/games/${id}`);
+}
+
+// ---------- Asking to join a table ----------
+// Anyone with an account asks; the host accepts or declines. supabase/table-requests.sql enforces it.
+// Emails are best-effort: a failed email never undoes the request or the answer.
+
+async function notify(build: (lookup: NonNullable<ReturnType<typeof getTableRequestStore>>) => Promise<{ to: string; subject: string; text: string; html: string } | null>) {
+  const store = getTableRequestStore();
+  if (!store || !emailConfigured()) return;
+  try {
+    const message = await build(store);
+    if (message) await sendEmail(message);
+  } catch (e) {
+    console.error("table request email failed:", e);
+  }
+}
+
+export async function askToJoin(formData: FormData) {
+  const id = String(formData.get("game_id"));
+  const { supabase, user } = await authed(`/games/${id}`);
+  const note = String(formData.get("note") ?? "").trim().slice(0, 300) || null;
+  const { error } = await supabase.rpc("request_to_join", { g: id, request_note: note });
+  if (error) return fail(`/games/${id}`, error.message);
+  const game = await getGame(id);
+  if (game) {
+    const { data: member } = await supabase.rpc("is_member");
+    await notify(async (store) => {
+      const [host, me] = await Promise.all([store.contact(game.host_id), store.contact(user.id)]);
+      if (!host) return null;
+      return {
+        to: host.email,
+        ...joinRequestEmail({
+          hostName: host.name, requesterName: me?.name || "Someone", member: member === true, tableTitle: game.title,
+          when: fmtWhen(game.starts_at), note, url: `${siteBase()}/games/${id}`,
+        }),
+      };
+    });
+  }
+  refresh(id);
+  redirect(`/games/${id}?asked=1`);
+}
+
+export async function withdrawRequest(formData: FormData) {
+  const id = String(formData.get("game_id"));
+  const { supabase } = await authed(`/games/${id}`);
+  const { error } = await supabase.rpc("withdraw_request", { r: String(formData.get("request_id")) });
+  if (error) return fail(`/games/${id}`, error.message);
+  refresh(id);
+  redirect(`/games/${id}?withdrawn=1`);
+}
+
+export async function decideRequest(formData: FormData) {
+  const id = String(formData.get("game_id"));
+  const requestId = String(formData.get("request_id"));
+  const accept = formData.get("answer") === "accept";
+  const { supabase } = await authed(`/games/${id}`);
+  const { data, error } = await supabase.rpc("decide_request", { r: requestId, accept });
+  if (error) return fail(`/games/${id}`, error.message);
+  const status = data as "seated" | "accepted" | "declined";
+  const game = await getGame(id);
+  if (game) {
+    await notify(async (store) => {
+      const req = await store.getRequest(requestId);
+      const who = req && (await store.contact(req.userId));
+      if (!req || !who) return null;
+      return {
+        to: who.email,
+        ...requestAnswerEmail({
+          name: who.name, status, tableTitle: game.title, when: fmtWhen(game.starts_at), feeCents: req.feeCents,
+          url: status === "declined" ? `${siteBase()}/calendar` : `${siteBase()}/games/${id}`,
+        }),
+      };
+    });
+  }
+  refresh(id);
+  redirect(`/games/${id}?answered=${status}`);
 }
 
 export async function leaveSeat(formData: FormData) {

@@ -27,6 +27,14 @@ Run `supabase/calendar.sql` in the SQL Editor (after `admin.sql`). At `/admin/ca
 ## Table reservations and invite links
 Run `supabase/reservations.sql` in the SQL Editor (after `calendar.sql`). Members (approved and paid up) reserve one of an open-play session's tables from `/calendar`, for free; the table seats 4 and they hold the first seat. On the table page the host copies an invite link (`/t/...`): anyone with an approved account can take a seat through it, member or not, and guests don't pay. Without the link only members can sit. Hosts can rename a table, move it to another open session, or cancel it up to 24 hours before it starts. Tables can no longer be posted freely; every new table comes from the calendar. All of this is enforced by database functions, not just the pages. Pressing **Reserve a table** opens a confirm page first (`/calendar/reserve`); nothing is held until the member presses **Confirm reservation**, and Back or Cancel leaves the table free. If your database was set up when the club had 4 tables, also run `supabase/three-tables.sql`.
 
+## Asking to join a table
+Run `supabase/table-requests.sql` in the SQL Editor (after `reservations.sql`). The calendar now shows who reserved each open play table. Anyone with an account (member or not, approved or not; just not a rejected one) opens a table and presses **Ask to join**, with an optional note. The host gets an email and accepts or declines on the table page, and the person gets an email with the answer.
+
+- A **member** who is accepted is seated straight away; open play stays free for members.
+- Anyone **else** who is accepted gets a held seat and a **Pay with Clover** button for the drop-in fee. The fee is paid after the host accepts, so nobody pays for a seat they don't get. The Clover webhook seats them once the payment is confirmed. If the table was cancelled or filled in the meantime, the request is marked paid so the club can refund it.
+- The admin sets the drop-in fee at `/admin/pricing` (default $10; $0 makes drop-ins free). A change applies to people accepted from then on.
+- Only members can reserve tables, as before. The host's invite link still seats any approved account straight away, with no fee. At open play, members join someone's table by asking (or through the link) instead of taking a seat directly.
+
 ## Flyers and Contact us
 Run `supabase/content.sql` in the SQL Editor (after `admin.sql`); it also creates the public `flyers` storage bucket. At `/admin/flyers` the admin uploads a flyer picture (JPEG, PNG or WebP, up to 4 MB, checked by its bytes) with optional dates and link; current flyers show on the home page and the calendar. `/contact` saves each message (3 per address per hour, plus a hidden spam trap) and emails it to `CONTACT_EMAIL` (or the address in `EMAIL_FROM`) with the sender as reply-to. The admin reads them at `/admin/messages`.
 

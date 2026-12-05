@@ -4,6 +4,8 @@ import { getMembershipStore } from "@/lib/payments/memberships";
 import { applyMembershipPayment } from "@/lib/payments/membership-service";
 import { getOrderStore } from "@/lib/payments/orders";
 import { parsePaymentEvent, verifyCloverSignature } from "@/lib/payments/webhook";
+import { DROP_IN_PRODUCT_ID } from "@/lib/table-requests";
+import { getTableRequestStore } from "@/lib/table-requests-store";
 
 // Clover calls this after a Hosted Checkout payment. This is the only place an order is
 // marked paid: the browser returning to the success page proves nothing.
@@ -31,6 +33,21 @@ export async function POST(request: Request) {
   if (!found) return NextResponse.json({ ok: true, ignored: "unknown session" });
 
   const order = (await orders.markPaid(event.sessionId, event.paymentId)) ?? found;
+
+  // A drop-in fee seats the player at the table they were accepted to. If that fails we answer with
+  // an error so Clover retries; the claim keeps a repeat delivery from doing it twice.
+  if (order.productId === DROP_IN_PRODUCT_ID && order.tableRequestId) {
+    const requests = getTableRequestStore();
+    if (!requests) return NextResponse.json({ error: "Table requests are not configured" }, { status: 503 });
+    if (!(await orders.claimFulfillment(order.id))) return NextResponse.json({ ok: true });
+    try {
+      await requests.seatPaid(order.tableRequestId);
+    } catch {
+      await orders.releaseFulfillment(order.id);
+      return NextResponse.json({ error: "Could not seat the player" }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true });
+  }
 
   // Only a membership payment has anything more to do: it adds a month. If that fails we answer
   // with an error so Clover retries.

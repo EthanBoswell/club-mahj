@@ -1,23 +1,25 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cancelTable, leaveSeat, logLadderScores, moveTable, takeSeat, updateTable } from "@/app/actions";
+import { askToJoin, cancelTable, decideRequest, leaveSeat, logLadderScores, moveTable, takeSeat, updateTable, withdrawRequest } from "@/app/actions";
 import CopyLink from "@/components/CopyLink";
 import ScoreForm from "@/components/ScoreForm";
 import { clubDate, fmtDay, fmtTime, type Session } from "@/lib/calendar";
 import { getCalendarStore } from "@/lib/calendar-store";
-import { getGame, getInviteToken, getReservations, getUser } from "@/lib/data";
+import { getGame, getInviteToken, getReservations, getSeatsTaken, getTableRequests, getUser } from "@/lib/data";
 import { canLogScores, describeGame, seasonFor, type LoggedSession } from "@/lib/ladder";
 import { getLadderStore } from "@/lib/ladder-store";
 import { isMember, memberStanding } from "@/lib/members";
 import { getMembershipStore } from "@/lib/payments/memberships";
 import { CHANGE_CUTOFF_HOURS, canChangeTable, inviteUrl } from "@/lib/reservations";
 import { siteBase } from "@/lib/site";
+import { formatPrice } from "@/lib/payments/catalog";
+import { askState, type AskState, type TableRequest } from "@/lib/table-requests";
 import { fmtWhen } from "@/lib/time";
 import { SKILL_LABEL, STYLE_LABEL } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-type Search = { error?: string; reserved?: string; saved?: string; moved?: string; scored?: string };
+type Search = { error?: string; reserved?: string; saved?: string; moved?: string; scored?: string; asked?: string; withdrawn?: string; answered?: string; checkout?: string };
 
 /** Open-play sessions from 24 hours out to 8 weeks ahead that still have a free table. */
 async function movableSessions(currentSession: string | null | undefined, now: Date): Promise<Session[]> {
@@ -32,18 +34,25 @@ async function movableSessions(currentSession: string | null | undefined, now: D
 
 export default async function GamePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Search> }) {
   const { id } = await params;
-  const { error, reserved, saved, moved, scored } = await searchParams;
+  const { error, reserved, saved, moved, scored, asked, withdrawn, answered, checkout } = await searchParams;
   const [game, user] = await Promise.all([getGame(id), getUser()]);
   if (!game) notFound();
 
   const now = new Date();
-  const taken = game.players.length;
+  const [taken, requests] = await Promise.all([getSeatsTaken(game), user ? getTableRequests(game.id) : Promise.resolve([] as TableRequest[])]);
   const isHost = user?.id === game.host_id;
   const seated = !!user && game.players.some((p) => p.user_id === user.id);
   const full = taken >= game.seats;
   const open = game.status === "open";
   const fromCalendar = !!game.session_id;
   const changeable = isHost && open && canChangeTable(game.starts_at, now);
+  const started = new Date(game.starts_at) <= now;
+  // Requests: the host sees everyone's; anyone else sees only their own.
+  const held = requests.filter((r) => r.status === "accepted");
+  const waiting = requests.filter((r) => r.status === "pending");
+  const ask = user && !seated && fromCalendar
+    ? askState(requests.filter((r) => r.userId === user.id), { full, rejected: user.profile?.member_status === "rejected" })
+    : null;
 
   const store = getMembershipStore();
   const member = !!user && isMember(memberStanding(user.profile?.member_status, store ? await store.get(user.id) : null, now));
@@ -80,7 +89,14 @@ export default async function GamePage({ params, searchParams }: { params: Promi
           {!fromCalendar && <span className="badge badge-jade">{SKILL_LABEL[game.skill]}</span>}
           <span className="badge badge-pink">{!open ? "Cancelled" : full ? "Table full" : `${game.seats - taken} seat${game.seats - taken > 1 ? "s" : ""} open`}</span>
         </div>
-        {reserved && <p className="notice notice-info" role="status">Your table is reserved. Copy the invite link below and send it to the friends you want to play with. Changed your mind? Use <strong>Cancel my table</strong> further down.</p>}
+        {reserved && <p className="notice notice-info" role="status">Your table is reserved. Other players can now see it on the calendar and ask to join; you'll get an email for each request. You can also copy the invite link below and send it to friends. Changed your mind? Use <strong>Cancel my table</strong> further down.</p>}
+        {asked && <p className="notice notice-info" role="status">Request sent. We've emailed the host, and you'll get an email when they answer.</p>}
+        {withdrawn && <p className="notice notice-info" role="status">Your request is withdrawn.</p>}
+        {answered === "seated" && <p className="notice notice-info" role="status">Accepted. They're at your table now.</p>}
+        {answered === "accepted" && <p className="notice notice-info" role="status">Accepted. Their seat is held until they pay the drop-in fee.</p>}
+        {answered === "declined" && <p className="notice notice-info" role="status">Done. We've let them know.</p>}
+        {checkout === "error" && <p className="notice notice-error" role="alert">We could not start your payment just now. Please try again in a moment.</p>}
+        {checkout === "unavailable" && <p className="notice notice-info" role="status">Online payment isn't switched on yet. Please contact the club to pay your drop-in fee.</p>}
         {saved && <p className="notice notice-info" role="status">Table updated.</p>}
         {moved && <p className="notice notice-info" role="status">Table moved. Everyone at it moved with it.</p>}
         {scored && <p className="notice notice-info" role="status">Scores saved. <Link href="/ladder">See where everyone stands →</Link></p>}
@@ -90,8 +106,36 @@ export default async function GamePage({ params, searchParams }: { params: Promi
         {isHost && open && token && (
           <div className="card" style={{ marginTop: 16, display: "grid", gap: 10 }}>
             <h3 style={{ margin: 0 }}>Invite friends</h3>
-            <p className="muted small" style={{ margin: 0 }}>Anyone with this link and an approved Club Mahj account can take a seat, member or not. Guests don't pay for open play.</p>
+            <p className="muted small" style={{ margin: 0 }}>Anyone with this link and an approved Club Mahj account can take a seat straight away, member or not, without the drop-in fee. Everyone else asks to join and waits for you to accept.</p>
             <CopyLink url={inviteUrl(siteBase(), token)} />
+          </div>
+        )}
+
+        {isHost && open && (waiting.length > 0 || held.length > 0) && (
+          <div className="card" style={{ marginTop: 16, display: "grid", gap: 12 }}>
+            <h3 style={{ margin: 0 }}>Asking to join</h3>
+            {waiting.map((r) => (
+              <div key={r.id} style={{ display: "grid", gap: 6 }}>
+                <div><strong>{r.name}</strong>{r.note && <span className="muted"> · "{r.note}"</span>}</div>
+                <form action={decideRequest} className="actions">
+                  <input type="hidden" name="game_id" value={game.id} />
+                  <input type="hidden" name="request_id" value={r.id} />
+                  <button className="btn btn-primary btn-sm" type="submit" name="answer" value="accept" disabled={full || started}>Accept</button>
+                  <button className="btn btn-ghost btn-sm" type="submit" name="answer" value="decline">Decline</button>
+                </form>
+              </div>
+            ))}
+            {held.map((r) => (
+              <div key={r.id} style={{ display: "grid", gap: 6 }}>
+                <div><strong>{r.name}</strong> <span className="muted small">· accepted, seat held until they pay the {formatPrice(r.feeCents ?? 0)} drop-in fee</span></div>
+                <form action={decideRequest}>
+                  <input type="hidden" name="game_id" value={game.id} />
+                  <input type="hidden" name="request_id" value={r.id} />
+                  <button className="btn btn-ghost btn-sm" type="submit" name="answer" value="decline">Let the seat go</button>
+                </form>
+              </div>
+            ))}
+            {full && waiting.length > 0 && <p className="muted small" style={{ margin: 0 }}>Your table is full, so you can only decline for now.</p>}
           </div>
         )}
 
@@ -100,10 +144,14 @@ export default async function GamePage({ params, searchParams }: { params: Promi
           <ul className="ladder" style={{ marginBottom: 16 }}>
             {Array.from({ length: game.seats }).map((_, i) => {
               const p = game.players[i];
+              const h = p || !isHost ? undefined : held[i - game.players.length];
+              const isHeld = !p && i < taken;
               return (
                 <li key={i} className="rung" style={{ gridTemplateColumns: "44px 1fr auto" }}>
                   <span className="rank">{i + 1}</span>
-                  <span className="name" style={p ? undefined : { color: "var(--muted)", fontWeight: 400 }}>{p ? p.name : "Open seat"}</span>
+                  <span className="name" style={p ? undefined : { color: "var(--muted)", fontWeight: 400 }}>
+                    {p ? p.name : isHeld ? h ? `${h.name} (waiting for drop-in fee)` : "Held for a new player" : "Open seat"}
+                  </span>
                   {p?.user_id === game.host_id && <span className="badge badge-pink">Host</span>}
                 </li>
               );
@@ -113,7 +161,12 @@ export default async function GamePage({ params, searchParams }: { params: Promi
           {open && (
             <div className="actions">
               {!user ? (
-                <Link className="btn btn-primary" href={`/signin?returnTo=/games/${game.id}`}>Sign in</Link>
+                fromCalendar ? (
+                  <>
+                    <Link className="btn btn-primary" href={`/signin?returnTo=/games/${game.id}`}>Sign in to ask to join</Link>
+                    <Link className="btn btn-ghost" href={`/join?returnTo=${encodeURIComponent(`/games/${game.id}`)}`}>Create an account</Link>
+                  </>
+                ) : <Link className="btn btn-primary" href={`/signin?returnTo=/games/${game.id}`}>Sign in</Link>
               ) : seated ? (
                 !isHost && (
                   <form action={leaveSeat}>
@@ -121,6 +174,8 @@ export default async function GamePage({ params, searchParams }: { params: Promi
                     <button className="btn btn-ghost" type="submit">Give up my seat</button>
                   </form>
                 )
+              ) : ask ? (
+                <AskToJoin state={ask} gameId={game.id} started={started} member={member} />
               ) : member ? (
                 <form action={takeSeat}>
                   <input type="hidden" name="game_id" value={game.id} />
@@ -192,6 +247,62 @@ export default async function GamePage({ params, searchParams }: { params: Promi
       </div>
     </section>
   );
+}
+
+/** What someone who isn't at a calendar table can do: ask to join, wait, pay, or why they can't. */
+function AskToJoin({ state, gameId, started, member }: { state: AskState; gameId: string; started: boolean; member: boolean }) {
+  const say = (text: string) => <p className="muted small" style={{ margin: 0 }}>{text}</p>;
+  switch (state.kind) {
+    case "ask":
+      if (started) return say("This table has already started.");
+      return (
+        <form action={askToJoin} className="stack" style={{ width: "100%" }}>
+          <input type="hidden" name="game_id" value={gameId} />
+          <label>Note for the host (optional)<input name="note" maxLength={300} placeholder="Hi! I'd love to play." /></label>
+          <p className="muted small" style={{ margin: 0 }}>
+            {member
+              ? "The host gets an email and accepts or declines here. Members play open play for free."
+              : "The host gets an email and accepts or declines here. If they accept, you'll pay the open play drop-in fee to take your seat."}
+          </p>
+          <div><button className="btn btn-primary" type="submit">Ask to join</button></div>
+        </form>
+      );
+    case "pending":
+      return (
+        <form action={withdrawRequest} className="stack">
+          <p style={{ margin: 0 }}>You've asked to join. We'll email you when the host answers.</p>
+          <input type="hidden" name="game_id" value={gameId} />
+          <input type="hidden" name="request_id" value={state.requestId} />
+          <div><button className="btn btn-ghost btn-sm" type="submit">Withdraw my request</button></div>
+        </form>
+      );
+    case "pay":
+      return (
+        <div className="stack">
+          <p style={{ margin: 0 }}>The host accepted you! Your seat is held. Pay the {formatPrice(state.feeCents)} drop-in fee to take it.</p>
+          <div className="actions">
+            <form action="/api/table-fee" method="post">
+              <input type="hidden" name="request_id" value={state.requestId} />
+              <button className="btn btn-primary" type="submit" disabled={started}>Pay {formatPrice(state.feeCents)} with Clover</button>
+            </form>
+            <form action={withdrawRequest}>
+              <input type="hidden" name="game_id" value={gameId} />
+              <input type="hidden" name="request_id" value={state.requestId} />
+              <button className="btn btn-ghost btn-sm" type="submit">I can't make it</button>
+            </form>
+          </div>
+          {started && say("This table has already started, so the seat can't be paid for online.")}
+        </div>
+      );
+    case "paid_not_seated":
+      return say("We got your payment, but the table was full or cancelled by then. The club will refund you. Please contact us if you have questions.");
+    case "declined":
+      return say("The host can't fit you at this table. Try another table on the calendar.");
+    case "full":
+      return say("This table is full. Try another table on the calendar.");
+    case "rejected":
+      return say("Your account wasn't approved, so you can't join tables. Please contact the club.");
+  }
 }
 
 function LoggedScores({ session }: { session: LoggedSession }) {

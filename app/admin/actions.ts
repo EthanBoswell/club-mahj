@@ -10,7 +10,8 @@ import { getMembershipStore } from "@/lib/payments/memberships";
 import { parseClubLocal } from "@/lib/time";
 import { getCalendarStore } from "@/lib/calendar-store";
 import { getContentStore } from "@/lib/content-store";
-import { uploadFlyer } from "@/lib/content-service";
+import { prepareVideoUpload, saveVideo, uploadFlyer } from "@/lib/content-service";
+import { maxVideoMb } from "@/lib/videos";
 import { addSessions, cancelSessions, editSession, restoreSession } from "@/lib/calendar-service";
 import { clubDate } from "@/lib/calendar";
 import type { SeasonForm } from "@/lib/ladder";
@@ -194,6 +195,46 @@ export async function removeFlyer(formData: FormData) {
   revalidatePath("/");
   revalidatePath("/calendar");
   back(FLYERS, r);
+}
+
+// Videos upload from the browser straight to Supabase Storage (Vercel caps requests at 4.5 MB),
+// so these two are called from the uploader with plain values, not a form post.
+const VIDEOS = "/admin/videos";
+
+export async function startVideoUpload(file: { name: string; size: number }) {
+  await requireAdmin(VIDEOS);
+  const store = getContentStore();
+  if (!store) return { ok: false as const, message: "Add SUPABASE_SERVICE_ROLE_KEY to turn this on." };
+  return prepareVideoUpload(store, { name: String(file?.name ?? ""), size: Number(file?.size ?? 0) }, maxVideoMb())
+    .catch((e) => {
+      console.error("video upload link failed:", e);
+      return { ok: false as const, message: setupMessage(e, "videos.sql") };
+    });
+}
+
+export async function finishVideoUpload(input: { path: string; title: string; description: string }): Promise<Result> {
+  const user = await requireAdmin(VIDEOS);
+  const store = getContentStore();
+  if (!store) return { ok: false, message: "Add SUPABASE_SERVICE_ROLE_KEY to turn this on." };
+  const r = await saveVideo(store, user.id, {
+    path: String(input?.path ?? ""), title: String(input?.title ?? ""), description: String(input?.description ?? ""),
+  }, maxVideoMb()).catch((e): Result => {
+    console.error("video save failed:", e);
+    return { ok: false, message: setupMessage(e, "videos.sql") };
+  });
+  revalidatePath(VIDEOS);
+  revalidatePath("/videos");
+  return r;
+}
+
+export async function removeVideo(formData: FormData) {
+  const { store } = await contentSetup(VIDEOS);
+  const r = await store.removeVideo(String(formData.get("id")))
+    .then((): Result => ({ ok: true, message: "Video removed." }))
+    .catch((e): Result => ({ ok: false, message: setupMessage(e, "videos.sql") }));
+  revalidatePath(VIDEOS);
+  revalidatePath("/videos");
+  back(VIDEOS, r);
 }
 
 export async function markMessage(formData: FormData) {

@@ -13,6 +13,7 @@ export default async function Nav() {
         <nav className="nav" aria-label="Main">
           <Link className="link" href="/calendar">Calendar</Link>
           <Link className="link" href="/ladder">Ladder</Link>
+          <Link className="link" href="/videos">Videos</Link>
           {user ? (
             <>
               <Link className="link" href="/dashboard">My Club</Link>

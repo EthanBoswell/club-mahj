@@ -48,6 +48,11 @@ export default async function AdminHome() {
             <p className="muted small">Upload a flyer picture to show on the home page and the calendar.</p>
             <Link href="/admin/flyers">Manage flyers →</Link>
           </div>
+          <div className="tile">
+            <h3>Videos</h3>
+            <p className="muted small">Upload videos to show on the Videos page.</p>
+            <Link href="/admin/videos">Manage videos →</Link>
+          </div>
           <div className="tile tile-pink">
             <h3>Ladder seasons</h3>
             <p className="muted small">Start and end seasons, set how many sessions count, and fix scores.</p>

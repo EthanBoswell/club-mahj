@@ -39,6 +39,11 @@ Run `supabase/table-requests.sql` in the SQL Editor (after `reservations.sql`). 
 ## Flyers and Contact us
 Run `supabase/content.sql` in the SQL Editor (after `admin.sql`); it also creates the public `flyers` storage bucket. At `/admin/flyers` the admin uploads a flyer picture (JPEG, PNG or WebP, up to 4 MB, checked by its bytes) with optional dates and link; current flyers show on the home page and the calendar. `/contact` saves each message (3 per address per hour, plus a hidden spam trap) and emails it to `CONTACT_EMAIL` (or the address in `EMAIL_FROM`) with the sender as reply-to. The admin reads them at `/admin/messages`.
 
+## Videos
+Run `supabase/videos.sql` in the SQL Editor (after `content.sql`); it creates the `videos` table and the public `videos` storage bucket. At `/admin/videos` the admin uploads an MP4, MOV or WebM video with a title and optional description, and it shows on the public `/videos` page (linked in the menu). The file goes from the browser straight to Supabase Storage with a one-time upload address, so it skips Vercel's 4.5 MB request limit; a progress bar shows while it uploads.
+
+Size and cost: Supabase's Free plan allows at most **50 MB per file** (about a minute of 1080p phone video), 1 GB of storage in total, and 5 GB of downloads a month, and each time someone watches a video counts toward that. The Pro plan ($25/month) allows files up to 500 GB, includes 100 GB of storage and 250 GB of downloads, then charges about $0.02 per GB stored and $0.09 per GB downloaded. To allow bigger files on Pro, raise the global limit in Supabase **Storage -> Settings**, run the `update storage.buckets ...` line in `videos.sql` with the new size, and set `VIDEO_MAX_MB` in Vercel to match. iPhone videos play everywhere when the camera is set to **Most Compatible** (Settings -> Camera -> Formats); the default HEVC format may not play in some browsers.
+
 ## Ladder seasons
 Run `supabase/ladder-seasons.sql` in the SQL Editor (after `reservations.sql`). At `/admin/ladder` the admin sets up seasons of 5 to 9 weeks (starting on a Sunday, never overlapping), chooses how many sessions a week count (default 2) and how many a player needs for the average board (default 3), edits or removes logged scores, and closes a season to make it final.
 

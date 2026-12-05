@@ -89,11 +89,13 @@ export async function cancelTable(formData: FormData) {
 
 export async function joinWithInvite(formData: FormData) {
   const token = String(formData.get("token"));
-  const { supabase } = await authed(`/t/${token}`);
+  const { supabase, user } = await authed(`/t/${token}`);
   const { data, error } = await supabase.rpc("join_with_invite", { token });
   if (error) return fail(`/t/${token}`, error.message);
   refresh(data as string);
-  redirect(`/games/${data}`);
+  // A member is seated; anyone else gets a held seat and the table page asks them to pay the drop-in fee.
+  const { data: seat } = await supabase.from("game_players").select("user_id").eq("game_id", data as string).eq("user_id", user.id).maybeSingle();
+  redirect(seat ? `/games/${data}` : `/games/${data}?held=1`);
 }
 
 export async function takeSeat(formData: FormData) {

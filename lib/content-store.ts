@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { ContactMessage } from "./contact";
 import type { Flyer } from "./flyers";
+import type { Video } from "./videos";
 
 export type NewFlyer = { title: string; linkUrl: string | null; showFrom: string | null; showUntil: string | null };
 export type SavedMessage = ContactMessage & { id: string; createdAt: string; handledAt: string | null };
@@ -14,9 +15,18 @@ export interface ContentStore {
   messagesSince(email: string, since: Date): Promise<number>;
   messages(): Promise<SavedMessage[]>;
   setHandled(id: string, handled: boolean): Promise<void>;
+  videos(): Promise<Video[]>;
+  /** A one-time address the browser can upload this file to directly. */
+  videoUploadUrl(path: string): Promise<string>;
+  /** Size in bytes of an uploaded video, or null if it isn't there. */
+  uploadedVideoSize(path: string): Promise<number | null>;
+  addVideo(meta: { title: string; description: string | null }, path: string, adminId: string): Promise<void>;
+  discardVideoFile(path: string): Promise<void>;
+  removeVideo(id: string): Promise<void>;
 }
 
 type FlyerRow = { id: string; title: string; image_path: string; link_url: string | null; show_from: string | null; show_until: string | null };
+type VideoRow = { id: string; title: string; description: string | null; video_path: string; created_at: string };
 type MessageRow = { id: string; name: string; email: string; message: string; created_at: string; handled_at: string | null };
 const iso = (s: string | null) => (s ? new Date(s).toISOString() : null);
 
@@ -28,6 +38,7 @@ export function getContentStore(): ContentStore | null {
   if (!url || !key) return null;
   const db = createClient(url, key, { auth: { persistSession: false } });
   const bucket = db.storage.from("flyers");
+  const videoBucket = db.storage.from("videos");
 
   return {
     async flyers() {
@@ -75,6 +86,38 @@ export function getContentStore(): ContentStore | null {
     async setHandled(id, handled) {
       const { error } = await db.from("contact_messages").update({ handled_at: handled ? new Date().toISOString() : null }).eq("id", id);
       if (error) throw new Error(`message update failed: ${error.message}`);
+    },
+    async videos() {
+      const { data, error } = await db.from("videos").select("id, title, description, video_path, created_at").order("created_at", { ascending: false });
+      if (error) throw new Error(`videos lookup failed: ${error.message}`);
+      return ((data ?? []) as VideoRow[]).map((r) => ({
+        id: r.id, title: r.title, description: r.description, path: r.video_path, createdAt: r.created_at,
+        url: videoBucket.getPublicUrl(r.video_path).data.publicUrl,
+      }));
+    },
+    async videoUploadUrl(path) {
+      const { data, error } = await videoBucket.createSignedUploadUrl(path);
+      if (error || !data) throw new Error(`video upload link failed: ${error?.message ?? "no link"}`);
+      return data.signedUrl;
+    },
+    async uploadedVideoSize(path) {
+      const { data, error } = await videoBucket.list("", { search: path, limit: 5 });
+      if (error) throw new Error(`video lookup failed: ${error.message}`);
+      const file = (data ?? []).find((f) => f.name === path);
+      return file ? Number(file.metadata?.size ?? 0) : null;
+    },
+    async addVideo(meta, path, adminId) {
+      const { error } = await db.from("videos").insert({ title: meta.title, description: meta.description, video_path: path, created_by: adminId });
+      if (error) throw new Error(`video save failed: ${error.message}`);
+    },
+    async discardVideoFile(path) {
+      await videoBucket.remove([path]);
+    },
+    async removeVideo(id) {
+      const { data, error } = await db.from("videos").delete().eq("id", id).select("video_path");
+      if (error) throw new Error(`video remove failed: ${error.message}`);
+      const paths = ((data ?? []) as { video_path: string }[]).map((r) => r.video_path);
+      if (paths.length) await videoBucket.remove(paths);
     },
   };
 }

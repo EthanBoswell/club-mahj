@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ContentStore, SavedMessage } from "@/lib/content-store";
-import { clubInbox, submitContact, uploadFlyer } from "@/lib/content-service";
+import { clubInbox, prepareVideoUpload, saveVideo, submitContact, uploadFlyer } from "@/lib/content-service";
+import { checkVideoFile, isVideoPath, maxVideoMb } from "@/lib/videos";
 
 function fakeContent() {
   const saved: (SavedMessage & { userId: string | null })[] = [];
   const flyers: { meta: unknown; type: string }[] = [];
+  const uploaded: Record<string, number> = {};
+  const addedVideos: { title: string; description: string | null; path: string }[] = [];
+  const discarded: string[] = [];
   const store: ContentStore & { saved: typeof saved; added: typeof flyers } = {
     saved, added: flyers,
     async flyers() { return []; },
@@ -14,8 +18,14 @@ function fakeContent() {
     async messagesSince(email) { return saved.filter((m) => m.email.toLowerCase() === email.toLowerCase()).length; },
     async messages() { return saved; },
     async setHandled() {},
+    async videos() { return []; },
+    async videoUploadUrl(path) { return `https://store.example/upload/${path}?token=t`; },
+    async uploadedVideoSize(path) { return path in uploaded ? uploaded[path] : null; },
+    async addVideo(meta, path) { addedVideos.push({ ...meta, path }); },
+    async discardVideoFile(path) { discarded.push(path); },
+    async removeVideo() {},
   };
-  return store;
+  return Object.assign(store, { uploaded, addedVideos, discarded });
 }
 
 const form = { name: "Mae", email: "mae@example.com", message: "Hello there" };
@@ -79,5 +89,53 @@ describe("flyer upload", () => {
     expect((await uploadFlyer(store, "a", { ...base, showFrom: new Date("2026-12-10"), showUntil: new Date("2026-12-01") })).ok).toBe(false);
     expect((await uploadFlyer(store, "a", { ...base, bytes: new TextEncoder().encode("not a picture") })).ok).toBe(false);
     expect(store.added).toHaveLength(0);
+  });
+});
+
+describe("videos", () => {
+  const MB = 1024 * 1024;
+  const path = "0b5e8c1a-1111-4222-8333-944445555666.mp4";
+
+  it("takes MP4, MOV and WebM by the file name, under the size limit", () => {
+    expect(checkVideoFile({ name: "Lesson.MOV", size: 10 * MB }, 50)).toEqual({ ext: "mov", type: "video/quicktime" });
+    expect(checkVideoFile({ name: "a.m4v", size: 1 }, 50)).toEqual({ ext: "mp4", type: "video/mp4" });
+    expect(checkVideoFile({ name: "a.webm", size: 1 }, 50)).toEqual({ ext: "webm", type: "video/webm" });
+    expect(checkVideoFile({ name: "a.avi", size: 1 }, 50)).toMatch(/MP4, MOV or WebM/);
+    expect(checkVideoFile({ name: "a.mp4", size: 51 * MB }, 50)).toMatch(/limit is 50 MB/);
+    expect(checkVideoFile({ name: "a.mp4", size: 0 }, 50)).toMatch(/Choose/);
+  });
+
+  it("reads VIDEO_MAX_MB, defaulting to the Free plan's 50 MB", () => {
+    expect(maxVideoMb({})).toBe(50);
+    expect(maxVideoMb({ VIDEO_MAX_MB: "500" })).toBe(500);
+    expect(maxVideoMb({ VIDEO_MAX_MB: "lots" })).toBe(50);
+  });
+
+  it("hands out an upload address for a server-made file name", async () => {
+    const r = await prepareVideoUpload(fakeContent(), { name: "clip.mp4", size: MB }, 50);
+    expect(r).toEqual({ ok: true, path: expect.stringMatching(/\.mp4$/), uploadUrl: expect.stringContaining("token="), type: "video/mp4" });
+    if (r.ok) expect(isVideoPath(r.path)).toBe(true);
+    expect((await prepareVideoUpload(fakeContent(), { name: "x.exe", size: 1 }, 50)).ok).toBe(false);
+  });
+
+  it("saves the video only once its file has arrived", async () => {
+    const store = fakeContent();
+    expect(await saveVideo(store, "a1", { path, title: "Tips", description: "" }, 50)).toEqual({ ok: false, message: expect.stringMatching(/didn't finish/) });
+    store.uploaded[path] = 5 * MB;
+    expect(await saveVideo(store, "a1", { path, title: " Tips ", description: " Hi " }, 50)).toEqual({ ok: true, message: "Video added." });
+    expect(store.addedVideos).toEqual([{ title: "Tips", description: "Hi", path }]);
+  });
+
+  it("refuses file names the server didn't make, and cleans up bad uploads", async () => {
+    const store = fakeContent();
+    for (const bad of ["../flyers/x.jpg", "other.mp4", `${path}/x`]) {
+      expect((await saveVideo(store, "a1", { path: bad, title: "T", description: "" }, 50)).ok).toBe(false);
+    }
+    expect(store.discarded).toEqual([]);
+    expect((await saveVideo(store, "a1", { path, title: "  ", description: "" }, 50)).ok).toBe(false);
+    store.uploaded[path] = 60 * MB;
+    expect((await saveVideo(store, "a1", { path, title: "T", description: "" }, 50)).ok).toBe(false);
+    expect(store.discarded).toEqual([path, path]);
+    expect(store.addedVideos).toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
 import { createClient } from "./supabase/server";
 import { isConfigured } from "./supabase/config";
+import type { SeatChange } from "./seats";
 import type { TableRequest } from "./table-requests";
 import type { Challenge, Game, LadderRow, Profile } from "./types";
 
@@ -168,4 +169,67 @@ export async function getGameForInvite(token: string): Promise<Game | null> {
   const supabase = await createClient();
   const { data } = await supabase.rpc("table_for_invite", { token });
   return data ? getGame(data as string) : null;
+}
+
+// ---------- Seats (supabase/seat-management.sql) ----------
+// Each of these returns nothing when that SQL hasn't been run yet, so the pages keep working.
+
+export type SeatDetail = { userId: string; paidCents: number | null; addedBy: string | null; addReason: string | null };
+
+/** What was paid for each seat and why a host added them: the host and admins see all, anyone else their own. */
+export async function getSeatDetails(gameId: string): Promise<Map<string, SeatDetail>> {
+  const map = new Map<string, SeatDetail>();
+  if (!isConfigured) return map;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("table_seat_details", { g: gameId });
+  if (error || !Array.isArray(data)) return map;
+  for (const r of data as { user_id: string; paid_cents: number | null; added_by: string | null; add_reason: string | null }[]) {
+    map.set(r.user_id, { userId: r.user_id, paidCents: r.paid_cents, addedBy: r.added_by, addReason: r.add_reason });
+  }
+  return map;
+}
+
+/** The table's seat history: the host and admins see all of it, anyone else only their own. */
+export async function getSeatChanges(gameId: string): Promise<SeatChange[]> {
+  if (!isConfigured) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("seat_changes")
+    .select("id, user_id, action, reason, note, created_at, who:profiles!seat_changes_user_id_fkey(display_name), by:profiles!seat_changes_by_user_fkey(display_name)")
+    .eq("game_id", gameId)
+    .order("created_at");
+  if (error) return [];
+  return ((data ?? []) as any[]).map((r) => ({
+    id: r.id, userId: r.user_id, name: one(r.who as { display_name: string } | null)?.display_name ?? "Someone",
+    action: r.action, reason: r.reason, note: r.note, byName: one(r.by as { display_name: string } | null)?.display_name ?? null,
+    createdAt: r.created_at,
+  }));
+}
+
+/** Everyone a host can seat: every account the club hasn't turned down, by name. */
+export async function getPeople(): Promise<{ id: string; name: string }[]> {
+  if (!isConfigured) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, display_name, member_status")
+    .neq("member_status", "rejected")
+    .order("display_name")
+    .limit(2000);
+  if (error) return [];
+  return ((data ?? []) as { id: string; display_name: string }[]).map((p) => ({ id: p.id, name: p.display_name }));
+}
+
+/** The viewer's unused seat credits, oldest first. */
+export async function getMyCredits(userId: string): Promise<{ id: string; amountCents: number; createdAt: string }[]> {
+  if (!isConfigured) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("seat_credits")
+    .select("id, amount_cents, created_at")
+    .eq("user_id", userId)
+    .is("used_at", null)
+    .order("created_at");
+  if (error) return [];
+  return ((data ?? []) as { id: string; amount_cents: number; created_at: string }[]).map((c) => ({ id: c.id, amountCents: c.amount_cents, createdAt: c.created_at }));
 }

@@ -83,7 +83,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const [reserved, user] = await Promise.all([getReservations(sessions.filter((s) => s.kind === "open_play").map((s) => s.id)), getUser()]);
   const memberships = getMembershipStore();
   const viewer = user
-    ? { id: user.id, standing: memberStanding(user.profile?.member_status, memberships ? await memberships.get(user.id) : null, now) }
+    ? { id: user.id, standing: memberStanding(user.profile?.member_status, memberships ? await memberships.get(user.id) : null, now), admin: !!user.profile?.is_admin }
     : null;
 
   return (

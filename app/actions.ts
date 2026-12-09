@@ -6,13 +6,14 @@ import { isConfigured } from "@/lib/supabase/config";
 import { getContentStore } from "@/lib/content-store";
 import { clubInbox, submitContact } from "@/lib/content-service";
 import { clubDate } from "@/lib/calendar";
-import { getGame, getUser } from "@/lib/data";
+import { getGame, getSeatDetails, getUser } from "@/lib/data";
 import { getLadderStore } from "@/lib/ladder-store";
 import { logScores } from "@/lib/ladder-service";
 import { emailConfigured, sendEmail } from "@/lib/email/send";
 import { siteBase } from "@/lib/site";
 import { reserveHref } from "@/lib/reservations";
 import { joinRequestEmail, requestAnswerEmail } from "@/lib/table-requests";
+import { isAddReason, isRemoveReason, isUserId, seatAddedEmail, seatGivenUpEmail, seatRemovedEmail, tableMovedEmail } from "@/lib/seats";
 import { getTableRequestStore } from "@/lib/table-requests-store";
 import { fmtWhen } from "@/lib/time";
 
@@ -69,11 +70,25 @@ export async function updateTable(formData: FormData) {
   redirect(`/games/${id}?saved=1`);
 }
 
+/** Changes the table's date/time by moving it to another open session. Everyone at it is emailed. */
 export async function moveTable(formData: FormData) {
   const id = String(formData.get("game_id"));
-  const { supabase } = await authed(`/games/${id}`);
+  const { supabase, user } = await authed(`/games/${id}`);
+  const before = await getGame(id);
   const { error } = await supabase.rpc("move_table", { g: id, s: String(formData.get("session_id")) });
   if (error) return fail(`/games/${id}`, error.message);
+  const after = await getGame(id);
+  if (before && after && before.starts_at !== after.starts_at) {
+    for (const p of after.players.filter((p) => p.user_id !== user.id)) {
+      await notify(async (store) => {
+        const who = await store.contact(p.user_id);
+        return who && {
+          to: who.email,
+          ...tableMovedEmail({ name: who.name, tableTitle: after.title, was: fmtWhen(before.starts_at), now: fmtWhen(after.starts_at), url: `${siteBase()}/games/${id}` }),
+        };
+      });
+    }
+  }
   refresh(id);
   redirect(`/games/${id}?moved=1`);
 }
@@ -184,6 +199,115 @@ export async function decideRequest(formData: FormData) {
   redirect(`/games/${id}?answered=${status}`);
 }
 
+// ---------- Managing seats ----------
+// The table's host and admins add, remove and swap players; players give up and take back their own
+// seat. supabase/seat-management.sql enforces who may do what. Emails are best-effort.
+
+/** Emails the host about a player's own change, unless the host made it. */
+async function tellHost(gameId: string, actorId: string, tookBack: boolean) {
+  const game = await getGame(gameId);
+  if (!game || game.host_id === actorId) return;
+  await notify(async (store) => {
+    const [host, me] = await Promise.all([store.contact(game.host_id), store.contact(actorId)]);
+    return host && {
+      to: host.email,
+      ...seatGivenUpEmail({ hostName: host.name, playerName: me?.name || "A player", tableTitle: game.title, when: fmtWhen(game.starts_at), url: `${siteBase()}/games/${gameId}`, tookBack }),
+    };
+  });
+}
+
+async function tellAdded(gameId: string, personId: string, actorId: string, held: boolean) {
+  const game = await getGame(gameId);
+  if (!game || personId === actorId) return;
+  await notify(async (store) => {
+    const [who, by, fee] = await Promise.all([store.contact(personId), store.contact(actorId), held ? store.dropInFee() : Promise.resolve(null)]);
+    return who && {
+      to: who.email,
+      ...seatAddedEmail({ name: who.name, byName: by?.name || "The host", tableTitle: game.title, when: fmtWhen(game.starts_at), url: `${siteBase()}/games/${gameId}`, held, feeCents: fee }),
+    };
+  });
+}
+
+async function tellRemoved(gameId: string, personId: string, actorId: string, creditCents: number | null) {
+  const game = await getGame(gameId);
+  if (!game || personId === actorId) return;
+  await notify(async (store) => {
+    const who = await store.contact(personId);
+    return who && {
+      to: who.email,
+      ...seatRemovedEmail({ name: who.name, tableTitle: game.title, when: fmtWhen(game.starts_at), url: `${siteBase()}/calendar`, creditCents }),
+    };
+  });
+}
+
+/** Host or admin puts someone in an open seat, with a reason. */
+export async function addToTable(formData: FormData) {
+  const id = String(formData.get("game_id"));
+  const back = `/games/${id}`;
+  const { supabase, user } = await authed(back);
+  const person = String(formData.get("person") ?? "");
+  const reason = String(formData.get("add_reason") ?? "");
+  if (!isUserId(person)) return fail(back, "Pick who to add.");
+  if (!isAddReason(reason)) return fail(back, "Pick a reason for adding them.");
+  const { data, error } = await supabase.rpc("host_add_player", {
+    g: id, person, why: reason, why_note: String(formData.get("note") ?? "").trim().slice(0, 300) || null,
+  });
+  if (error) return fail(back, error.message);
+  await tellAdded(id, person, user.id, data === "held");
+  refresh(id);
+  redirect(`${back}?seat=${data === "held" ? "held" : "added"}`);
+}
+
+/** Host or admin changes who is in a seat: removes them, or puts someone else in their place. */
+export async function editSeat(formData: FormData) {
+  const id = String(formData.get("game_id"));
+  const back = `/games/${id}`;
+  const { supabase, user } = await authed(back);
+  const current = String(formData.get("current") ?? "");
+  const replacement = String(formData.get("replacement") ?? "");
+  const removeReason = String(formData.get("remove_reason") ?? "");
+  const addReason = String(formData.get("add_reason") ?? "");
+  const note = String(formData.get("note") ?? "").trim().slice(0, 300) || null;
+  if (!isUserId(current)) return fail(back, "That seat wasn't found.");
+  if (!isRemoveReason(removeReason)) return fail(back, "Pick a reason for taking them out of the seat.");
+  if (replacement && !isUserId(replacement)) return fail(back, "Pick who should have the seat.");
+  if (replacement && !isAddReason(addReason)) return fail(back, "Pick a reason for adding the new person.");
+
+  // What they paid decides their credit; read it before the seat is emptied.
+  const paid = (await getSeatDetails(id)).get(current)?.paidCents ?? null;
+  const { data, error } = replacement
+    ? await supabase.rpc("host_swap_player", { g: id, old_person: current, new_person: replacement, remove_why: removeReason, add_why: addReason, why_note: note })
+    : await supabase.rpc("host_remove_player", { g: id, person: current, why: removeReason, why_note: note });
+  if (error) return fail(back, error.message);
+  await tellRemoved(id, current, user.id, paid && paid > 0 ? paid : null);
+  if (replacement) await tellAdded(id, replacement, user.id, data === "held");
+  refresh(id);
+  redirect(`${back}?seat=${replacement ? (data === "held" ? "held" : "swapped") : "removed"}`);
+}
+
+/** A player gives up their seat. It opens straight away; a paid seat becomes a credit. */
+export async function giveUpSeat(formData: FormData) {
+  const id = String(formData.get("game_id"));
+  const { supabase, user } = await authed(`/games/${id}`);
+  const { data, error } = await supabase.rpc("give_up_seat", { g: id });
+  if (error) return fail(`/games/${id}`, error.message);
+  await tellHost(id, user.id, false);
+  refresh(id);
+  redirect(`/games/${id}?gaveup=${typeof data === "number" ? data : 0}`);
+}
+
+/** A player takes back the seat they gave up, while it's still open. */
+export async function takeBackSeat(formData: FormData) {
+  const id = String(formData.get("game_id"));
+  const { supabase, user } = await authed(`/games/${id}`);
+  const { error } = await supabase.rpc("take_back_seat", { g: id });
+  if (error) return fail(`/games/${id}`, error.message);
+  await tellHost(id, user.id, true);
+  refresh(id);
+  redirect(`/games/${id}?tookback=1`);
+}
+
+/** Leaving one of the old tables posted before the calendar. */
 export async function leaveSeat(formData: FormData) {
   const id = String(formData.get("game_id"));
   const { supabase, user } = await authed(`/games/${id}`);

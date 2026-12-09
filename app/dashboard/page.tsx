@@ -2,7 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { updateProfile } from "@/app/actions";
 import Movement from "@/components/Movement";
-import { getGames, getUser } from "@/lib/data";
+import { getGames, getMyCredits, getUser } from "@/lib/data";
+import { formatPrice } from "@/lib/payments/catalog";
 import { getLadderView } from "@/lib/ladder-data";
 import { fmtWhen } from "@/components/GameCard";
 import { STANDING_LABEL, memberStanding } from "@/lib/members";
@@ -14,7 +15,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const { error, saved } = await searchParams;
   const user = await getUser();
   if (!user) redirect("/signin?returnTo=/dashboard");
-  const [games, ladder] = await Promise.all([getGames(), getLadderView()]);
+  const [games, ladder, credits] = await Promise.all([getGames(), getLadderView(), getMyCredits(user.id)]);
   const p = user.profile;
   const store = getMembershipStore();
   const standing = memberStanding(p?.member_status, store ? await store.get(user.id) : null, new Date());
@@ -24,7 +25,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     grace: "Your month has ended. Renew to keep your membership.",
     expired: "Your membership has lapsed. Renew any time.",
   };
-  const myGames = games.filter((g) => g.players.some((pl) => pl.user_id === user.id));
+  // Tables they sit at, and tables they host (hosts aren't seated automatically).
+  const myGames = games.filter((g) => g.host_id === user.id || g.players.some((pl) => pl.user_id === user.id));
   const mine = ladder.boards?.points.find((r) => r.userId === user.id);
 
   return (
@@ -35,6 +37,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <p className="badges"><span className="badge badge-jade">{STANDING_LABEL[standing.kind]}</span></p>
         {nudge[standing.kind] && (
           <p className="notice notice-info">{nudge[standing.kind]} <Link href="/membership">Membership →</Link></p>
+        )}
+        {credits.length > 0 && (
+          <p className="notice notice-info">
+            You have {credits.length === 1 ? "a seat credit" : `${credits.length} seat credits`} ({credits.map((c) => formatPrice(c.amountCents)).join(", ")}) from
+            seats you gave up. {credits.length === 1 ? "It's" : "Each one is"} used for your next drop-in seat instead of paying. <Link href="/calendar">Find a table →</Link>
+          </p>
         )}
         <div className="grid grid-3" style={{ margin: "24px 0" }}>
           <div className="tile tile-gold">

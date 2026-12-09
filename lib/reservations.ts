@@ -1,7 +1,7 @@
 import type { Session } from "./calendar";
 import type { Standing } from "./members";
 
-/** Hosts can change or cancel a table until this long before it starts. */
+/** Hosts can cancel a table until this long before it starts. (Changing its date/time works until it starts.) */
 export const CHANGE_CUTOFF_HOURS = 24;
 
 export function canChangeTable(startsAt: string, now: Date): boolean {
@@ -23,17 +23,18 @@ export type ReserveState =
 export function reserveState(
   s: Pick<Session, "kind" | "status" | "startsAt" | "tables">,
   reserved: { gameId: string; hostId: string }[],
-  viewer: { id: string; standing: Standing } | null,
+  viewer: { id: string; standing: Standing; admin?: boolean } | null,
   now: Date,
 ): ReserveState | null {
   if (s.kind !== "open_play" || s.status !== "scheduled") return null;
-  const mine = viewer && reserved.find((r) => r.hostId === viewer.id);
+  // Admins can set up several tables in one session, so they keep the Reserve button.
+  const mine = viewer && !viewer.admin && reserved.find((r) => r.hostId === viewer.id);
   if (mine) return { kind: "yours", gameId: mine.gameId };
   if (new Date(s.startsAt) <= now) return { kind: "started" };
   const left = Math.max(0, s.tables - reserved.length);
   if (left === 0) return { kind: "full" };
   if (!viewer) return { kind: "sign_in", left };
-  const member = viewer.standing.kind === "active" || viewer.standing.kind === "grace";
+  const member = viewer.admin || viewer.standing.kind === "active" || viewer.standing.kind === "grace";
   return member ? { kind: "reserve", left } : { kind: "members_only", left };
 }
 

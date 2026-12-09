@@ -32,7 +32,7 @@ export default async function ReservePage({ searchParams }: { searchParams: Prom
   const reserved = (await getReservations([session.id])).get(session.id) ?? [];
   const memberships = getMembershipStore();
   const standing = memberStanding(user.profile?.member_status, memberships ? await memberships.get(user.id) : null, now);
-  const state = reserveState(session, reserved, { id: user.id, standing }, now);
+  const state = reserveState(session, reserved, { id: user.id, standing, admin: !!user.profile?.is_admin }, now);
   if (state?.kind === "yours") redirect(`/games/${state.gameId}`);
 
   const when = `${fmtDay(clubDate(new Date(session.startsAt)), { weekday: "long", month: "long", day: "numeric" })}, ${fmtTime(session.startsAt)}–${fmtTime(session.endsAt)} Eastern`;
@@ -50,7 +50,7 @@ export default async function ReservePage({ searchParams }: { searchParams: Prom
           <div className="card" style={{ marginTop: 16, display: "grid", gap: 14 }}>
             <p className="muted small" style={{ margin: 0 }}>
               {state.left} of {session.tables} table{session.tables > 1 ? "s" : ""} still free. Nothing is reserved until you press
-              Confirm. After that you get an invite link to send to your friends, and you can cancel up to {CHANGE_CUTOFF_HOURS} hours before it starts.
+              Confirm. All 4 seats start open (you can take one yourself on the next page). After that you get an invite link to send to your friends, you can add people yourself, and you can cancel up to {CHANGE_CUTOFF_HOURS} hours before it starts.
             </p>
             <form className="stack" action={reserveTable}>
               <input type="hidden" name="session_id" value={session.id} />

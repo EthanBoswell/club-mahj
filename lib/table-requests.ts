@@ -67,7 +67,7 @@ export function askState(
 // ---------- Emails ----------
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-function email(hello: string, lines: string[], link: { url: string; label: string }) {
+export function email(hello: string, lines: string[], link: { url: string; label: string }) {
   const text = [hello, "", ...lines, "", `${link.label}: ${link.url}`].join("\n");
   const html = `<p>${escape(hello)}</p>` + lines.map((l) => `<p>${escape(l)}</p>`).join("") +
     `<p><a href="${escape(link.url)}">${escape(link.label)}</a></p>`;

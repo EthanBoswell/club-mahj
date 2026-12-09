@@ -62,3 +62,11 @@ describe("the reserve confirm page links", () => {
     expect(calendarHref(undefined)).toBe("/calendar");
   });
 });
+
+describe("admins reserving", () => {
+  const admin = { id: "a", standing: { kind: "unpaid" as const }, admin: true };
+  it("can reserve without a membership, and more than one table per session", () => {
+    expect(reserveState(session, [], admin, NOW)).toEqual({ kind: "reserve", left: 2 });
+    expect(reserveState(session, [{ gameId: "g1", hostId: "a" }], admin, NOW)).toEqual({ kind: "reserve", left: 1 });
+  });
+});

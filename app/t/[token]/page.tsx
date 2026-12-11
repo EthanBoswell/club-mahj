@@ -8,6 +8,8 @@ import { formatPrice } from "@/lib/payments/catalog";
 import { getMembershipStore } from "@/lib/payments/memberships";
 import { DEFAULT_DROP_IN_FEE_CENTS } from "@/lib/table-requests";
 import { getTableRequestStore } from "@/lib/table-requests-store";
+import { getSignupSettings } from "@/lib/admin/store";
+import { signupOffer } from "@/lib/signup";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "You're invited | Club Mahj" };
@@ -30,7 +32,9 @@ export default async function Invite({ params, searchParams }: { params: Promise
   const requests = getTableRequestStore();
   const fee = requests ? await requests.dropInFee() : DEFAULT_DROP_IN_FEE_CENTS;
   // Old tables from before the calendar never charge.
-  const pays = !!game.session_id && fee > 0;
+  // While membership is free (supabase/open-signup.sql), joining makes them a free member first, so nobody pays.
+  const freeOffer = !!signupOffer(await getSignupSettings(), now).freeUntil;
+  const pays = !!game.session_id && fee > 0 && !freeOffer;
   const feeLine = pays ? `Members play free. Everyone else pays the ${formatPrice(fee)} open play drop-in fee to take the seat.` : "";
 
   return (

@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { getUser } from "@/lib/data";
+import { getSignupSettings } from "@/lib/admin/store";
+import { signupOffer } from "@/lib/signup";
 
 export default async function Nav() {
-  const user = await getUser();
+  const [user, signup] = await Promise.all([getUser(), getSignupSettings()]);
+  const free = !!signupOffer(signup, new Date()).freeUntil;
   return (
     <header className="site-header">
       <div className="wrap">
@@ -25,7 +28,7 @@ export default async function Nav() {
           ) : (
             <>
               <Link className="link" href="/signin">Sign in</Link>
-              <Link className="btn btn-primary btn-sm" href="/join">Become a member</Link>
+              <Link className="btn btn-primary btn-sm" href="/join">{free ? "Join free" : "Become a member"}</Link>
             </>
           )}
         </nav>

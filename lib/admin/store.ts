@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NO_SETTINGS, type ClubSettings, type MemberStatus } from "@/lib/members";
+import { CLOSED_SIGNUP, type SignupSettings } from "@/lib/signup";
 
 export type MemberRecord = {
   id: string;
@@ -116,4 +117,26 @@ async function readSettings(db: NonNullable<ReturnType<typeof serviceClient>>): 
 export async function getClubSettings(): Promise<ClubSettings> {
   const db = serviceClient();
   return db ? readSettings(db) : NO_SETTINGS;
+}
+
+// ---------- Open sign-up (supabase/open-signup.sql) ----------
+
+/** The admin's sign-up switches. Before open-signup.sql is run the columns are missing: approval as before. */
+export async function getSignupSettings(): Promise<SignupSettings> {
+  const db = serviceClient();
+  if (!db) return CLOSED_SIGNUP;
+  const { data, error } = await db.from("club_settings").select("auto_approve, free_membership_until").maybeSingle();
+  if (error || !data) return CLOSED_SIGNUP;
+  const r = data as { auto_approve: boolean | null; free_membership_until: string | null };
+  return { autoApprove: !!r.auto_approve, freeMembershipUntil: r.free_membership_until };
+}
+
+/** Service-role write. Only call this after requireAdmin() has passed. */
+export async function saveSignupSettings(s: SignupSettings): Promise<void> {
+  const db = serviceClient();
+  if (!db) throw new Error("Add SUPABASE_SERVICE_ROLE_KEY to turn on admin changes.");
+  const { error } = await db.from("club_settings").upsert({
+    id: true, auto_approve: s.autoApprove, free_membership_until: s.freeMembershipUntil, updated_at: new Date().toISOString(),
+  });
+  if (error) throw new Error(`sign-up settings save failed: ${error.message}`);
 }

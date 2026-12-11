@@ -21,6 +21,9 @@ update public.profiles set is_admin = true, member_status = 'approved'
 
 A member is someone an admin has approved **and** who has paid for the current month (the 3 grace days count). At `/admin` the admin approves applications (the person gets an email with a link to pay), gives free months or sets a paid-through date (for comps, or people who paid another way; every change is logged with who and why), and runs a sale price for a set time. The admin tools need `SUPABASE_SERVICE_ROLE_KEY`.
 
+## Open sign-up (no approval wait)
+Run `supabase/open-signup.sql` in the SQL Editor (after `admin.sql`). It adds two switches at `/admin/pricing#signup`: **approve new sign-ups automatically**, and **free membership for new sign-ups until** a date. Running the file turns both on for the December 2026 trial (free through Dec 31) and approves everyone who was waiting, with the same free time. A free membership is a normal membership row (logged in `membership_adjustments` as "Free membership for new sign-ups"), so free members reserve tables and sit at open play free like paying members. Nothing renews by itself. Untick the box and clear the date to go back to approval.
+
 ## Club calendar
 Run `supabase/calendar.sql` in the SQL Editor (after `admin.sql`). At `/admin/calendar` the admin publishes open play, club tables, and lessons or classes, once or weekly for up to 26 weeks, and can edit, cancel or restore them. The club has 3 tables, and sessions at the same time can't use more than that between them. Everyone sees the calendar at `/calendar` (Eastern time); lessons linked to a paid course get a Book button that pays through Clover. (The old /academy page now redirects to the calendar.)
 

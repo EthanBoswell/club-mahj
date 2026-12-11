@@ -2,7 +2,8 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
-import { getAdminStore } from "@/lib/admin/store";
+import { getAdminStore, saveSignupSettings } from "@/lib/admin/store";
+import { parseSignup } from "@/lib/signup";
 import { approveMember, changePaidThrough, rejectMember, saveSale, waiveMonths, type AdminDeps, type Result } from "@/lib/admin/service";
 import { emailConfigured, sendEmail } from "@/lib/email/send";
 import { approvalEmail } from "@/lib/email/templates";
@@ -100,6 +101,28 @@ export async function updateDropInFee(formData: FormData) {
   }
   revalidatePath(PRICING);
   back(PRICING, { ok: true, message: cents === 0 ? "Drop-in is now free: accepted guests are seated straight away." : `Drop-in fee is now ${formatPrice(cents)}.` });
+}
+
+export async function updateSignup(formData: FormData) {
+  await requireAdmin(PRICING);
+  const rawDate = String(formData.get("free_until") ?? "");
+  const parsed = parseSignup({ autoApprove: formData.get("auto_approve") === "yes", freeUntil: endOfDay(rawDate || null), rawDate }, new Date());
+  if (typeof parsed === "string") return back(PRICING, { ok: false, message: parsed });
+  try {
+    await saveSignupSettings(parsed);
+  } catch (e) {
+    console.error(e);
+    return back(PRICING, { ok: false, message: setupMessage(e, "open-signup.sql") });
+  }
+  revalidatePath(PRICING);
+  revalidatePath("/join");
+  revalidatePath("/admin");
+  back(PRICING, {
+    ok: true,
+    message: parsed.autoApprove
+      ? "Saved. New sign-ups are approved straight away. People already waiting aren't changed; approve them on the Members page."
+      : "Saved. New sign-ups wait for an admin to approve them again.",
+  });
 }
 
 // ---------- Calendar ----------

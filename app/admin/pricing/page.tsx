@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { updateDropInFee, updateSale } from "@/app/admin/actions";
+import { updateDropInFee, updateSale, updateSignup } from "@/app/admin/actions";
 import { requireAdmin } from "@/lib/auth";
-import { getAdminStore } from "@/lib/admin/store";
+import { getAdminStore, getSignupSettings } from "@/lib/admin/store";
+import { signupOffer } from "@/lib/signup";
+import { fmtWhen } from "@/lib/time";
 import { getTableRequestStore } from "@/lib/table-requests-store";
 import { currentSale } from "@/lib/members";
 import { MEMBERSHIP_PRODUCT, formatPrice } from "@/lib/payments/catalog";
@@ -22,6 +24,8 @@ export default async function Pricing({ searchParams }: { searchParams: Promise<
   const regular = formatPrice(MEMBERSHIP_PRODUCT.priceCents);
   const requests = getTableRequestStore();
   const fee = requests ? await requests.dropInFee() : null;
+  const signup = await getSignupSettings();
+  const offer = signupOffer(signup, new Date());
 
   return (
     <section className="section">
@@ -71,6 +75,28 @@ export default async function Pricing({ searchParams }: { searchParams: Promise<
             </label>
             <div className="actions">
               <button className="btn btn-primary" type="submit">Save fee</button>
+            </div>
+          </form>
+        </div>
+
+        <h2 id="signup" style={{ marginTop: 32 }}>New sign-ups</h2>
+        <p className="muted">
+          Right now: {offer.instant ? "new sign-ups are approved straight away" : "new sign-ups wait for you to approve them"}
+          {offer.freeUntil ? `, and get a free membership until ${fmtWhen(offer.freeUntil.toISOString())}.` : ", with no free membership."}
+          {" "}Free time doesn't renew by itself, so nobody is charged when it ends. You can still mark anyone "not approved" on the Members page.
+        </p>
+        <div className="card">
+          <form className="stack" action={updateSignup}>
+            <label style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <input type="checkbox" name="auto_approve" value="yes" defaultChecked={signup.autoApprove} style={{ width: "auto" }} />
+              Approve new sign-ups automatically (no waiting for an admin)
+            </label>
+            <label>Free membership for new sign-ups until (optional, last day)
+              <input name="free_until" type="date" defaultValue={dateBox(signup.freeMembershipUntil)} />
+            </label>
+            <p className="muted small" style={{ margin: 0 }}>Leave the date empty for no free time. Only people who sign up while this is on get it.</p>
+            <div className="actions">
+              <button className="btn btn-primary" type="submit">Save sign-up settings</button>
             </div>
           </form>
         </div>

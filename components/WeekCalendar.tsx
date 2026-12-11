@@ -32,7 +32,7 @@ export default function WeekCalendar({
                 <div className="small"><strong>{fmtTime(s.startsAt)}–{fmtTime(s.endsAt)}</strong></div>
                 <div className="slot-title">{s.title}</div>
                 <div className="small muted">
-                  {s.status === "cancelled" ? "Cancelled" : `${KIND_LABEL[s.kind]} · ${s.tables} table${s.tables > 1 ? "s" : ""}`}
+                  {s.status === "cancelled" ? "Cancelled" : s.kind === "lesson" ? `${KIND_LABEL[s.kind]} · Lesson table` : `${KIND_LABEL[s.kind]} · ${s.tables} table${s.tables > 1 ? "s" : ""}`}
                 </div>
                 {s.details && s.status !== "cancelled" && <p className="small" style={{ margin: "4px 0 0" }}>{s.details}</p>}
                 {actions?.(s)}

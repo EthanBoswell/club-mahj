@@ -64,12 +64,18 @@ describe("the admin's session form", () => {
     expect(sessionsFromForm(form({ kind: "lesson", productId: "membership-month" }), series)).toMatch(/Pick a course/);
   });
 
+  it("always puts a lesson on the one lesson table", () => {
+    expect(sessionsFromForm(form({ kind: "lesson", tables: "3" }), series)).toMatchObject([{ tables: 1 }]);
+    expect(sessionsFromForm(form({ kind: "lesson", tables: "4" }), series)).toMatchObject([{ tables: 1 }]);
+  });
+
   it.each([
     [{ kind: "party" }, /kind/],
     [{ date: "2026-13-01" }, /date/],
     [{ start: "25:00" }, /start and end/],
     [{ end: "17:00" }, /end after/],
     [{ tables: "4" }, /between 1 and 3/],
+    [{ kind: "open_play", tables: "4" }, /between 1 and 3/],
     [{ tables: "0" }, /between 1 and 3/],
     [{ repeatWeeks: "27" }, /1 to 26/],
     [{ title: "x".repeat(81) }, /80/],
@@ -104,5 +110,31 @@ describe("the club's 3 tables", () => {
 
   it("leaves out the session being edited", () => {
     expect(tableClash([session({ tables: 3 })], [slot("2026-12-01T23:00:00.000Z", "2026-12-02T02:00:00.000Z", 3)], "s1")).toBeNull();
+  });
+});
+
+describe("the lesson table", () => {
+  const slot = (start: string, end: string, tables: number, kind: Session["kind"] = "open_play") => ({ startsAt: start, endsAt: end, tables, kind });
+  const evening = ["2026-12-01T23:00:00.000Z", "2026-12-02T02:00:00.000Z"] as const;
+
+  it("lets a lesson run while open play has all 3 tables", () => {
+    expect(tableClash([session({ tables: 3 })], [slot(...evening, 1, "lesson")])).toBeNull();
+  });
+
+  it("never lets open play use the lesson table", () => {
+    const lesson = session({ id: "l", kind: "lesson", tables: 1 });
+    expect(tableClash([lesson], [slot(...evening, 3)])).toBeNull();
+    expect(tableClash([lesson, session({ tables: 3 })], [slot(...evening, 1)])).toMatch(/3 of the club's 3 tables are already booked/);
+  });
+
+  it("allows only one lesson at a time", () => {
+    const lesson = session({ id: "l", kind: "lesson", tables: 1 });
+    expect(tableClash([lesson], [slot("2026-12-02T01:00:00.000Z", "2026-12-02T03:00:00.000Z", 1, "lesson")])).toMatch(/lesson table is already booked/);
+    expect(tableClash([lesson], [slot("2026-12-02T02:00:00.000Z", "2026-12-02T03:00:00.000Z", 1, "lesson")])).toBeNull();
+  });
+
+  it("counts an older lesson saved with several tables as just the lesson table", () => {
+    const old = session({ id: "l", kind: "lesson", tables: 3 });
+    expect(tableClash([old], [slot(...evening, 3)])).toBeNull();
   });
 });

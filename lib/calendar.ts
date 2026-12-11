@@ -1,8 +1,16 @@
 import { getProduct } from "./payments/catalog";
 import { CLUB_TZ, parseClubLocal } from "./time";
 
-/** The club owns 3 tables. Sessions at the same time can never take more than this between them. */
+/**
+ * The club owns 3 tables for open play and club tables. Sessions at the same time can never take
+ * more than this between them.
+ */
 export const CLUB_TABLES = 3;
+/**
+ * Plus a 4th table kept just for lessons and classes. A lesson always takes this table, so it never
+ * uses one of the 3 above, and open play can never use it. Only one lesson can run at a time.
+ */
+export const LESSON_TABLES = 1;
 export const MAX_REPEAT_WEEKS = 26;
 
 export type SessionKind = "open_play" | "set_table" | "lesson";
@@ -16,7 +24,7 @@ export const KIND_LABEL: Record<SessionKind, string> = {
 export const KIND_HELP: Record<SessionKind, string> = {
   open_play: "Open tables members can reserve to play with friends.",
   set_table: "A table the club runs at a set time.",
-  lesson: "A private lesson or class, booked and paid for from the calendar.",
+  lesson: "A private lesson or class on the lesson table, booked and paid for from the calendar.",
 };
 
 export type Session = {
@@ -100,7 +108,8 @@ export function sessionsFromForm(f: SessionForm, seriesId: () => string): NewSes
   if (!isDate(f.date)) return "Pick a date.";
   if (!TIME.test(f.start) || !TIME.test(f.end)) return "Pick a start and end time.";
   if (f.end <= f.start) return "The session must end after it starts, on the same day.";
-  const tables = Number(f.tables);
+  // Lessons always take the lesson table, whatever the form says.
+  const tables = kind === "lesson" ? LESSON_TABLES : Number(f.tables);
   if (!Number.isInteger(tables) || tables < 1 || tables > CLUB_TABLES) return `Pick between 1 and ${CLUB_TABLES} tables.`;
   const productId = kind === "lesson" ? f.productId.trim() || null : null;
   if (productId && !getProduct(productId)) return "Pick a course for this lesson.";
@@ -120,22 +129,34 @@ export function sessionsFromForm(f: SessionForm, seriesId: () => string): NewSes
 }
 
 /**
- * Makes sure adding (or changing) sessions never books more than the club's tables at once.
+ * Makes sure adding (or changing) sessions never books more tables than the club has at once.
+ * Lessons are checked against the lesson table only; everything else against the club's 3 tables,
+ * so the two never take from each other.
  * `existing` is every scheduled session that could overlap; `ignore` leaves out the one being edited.
  * Returns an error naming the first clash, or null.
  */
-export function tableClash(existing: Session[], adding: Pick<Session, "startsAt" | "endsAt" | "tables">[], ignore?: string): string | null {
+export function tableClash(
+  existing: Session[],
+  adding: (Pick<Session, "startsAt" | "endsAt" | "tables"> & { kind?: SessionKind })[],
+  ignore?: string,
+): string | null {
+  const isLesson = (s: { kind?: SessionKind }) => s.kind === "lesson";
+  // A lesson takes the one lesson table, even if it was saved with more before the lesson table existed.
+  const uses = (s: { kind?: SessionKind; tables: number }) => (isLesson(s) ? LESSON_TABLES : s.tables);
   const live = existing.filter((s) => s.status === "scheduled" && s.id !== ignore);
   for (const a of adding) {
-    const overlapping = live.filter((s) => s.startsAt < a.endsAt && a.startsAt < s.endsAt);
+    const lesson = isLesson(a);
+    const capacity = lesson ? LESSON_TABLES : CLUB_TABLES;
+    const overlapping = live.filter((s) => isLesson(s) === lesson && s.startsAt < a.endsAt && a.startsAt < s.endsAt);
     // The busiest moment inside the new session is at one of the overlapping sessions' starts, or its own.
     const moments = [a.startsAt, ...overlapping.map((s) => s.startsAt).filter((t) => t > a.startsAt)];
     for (const t of moments) {
-      const used = overlapping.filter((s) => s.startsAt <= t && t < s.endsAt).reduce((n, s) => n + s.tables, 0);
-      if (used + a.tables > CLUB_TABLES) {
+      const used = overlapping.filter((s) => s.startsAt <= t && t < s.endsAt).reduce((n, s) => n + uses(s), 0);
+      if (used + uses(a) > capacity) {
+        const when = `${fmtDay(clubDate(new Date(a.startsAt)), { weekday: "long", month: "long", day: "numeric" })} at ${fmtTime(t)}`;
+        if (lesson) return `${when}: the lesson table is already booked for another lesson.`;
         const free = Math.max(0, CLUB_TABLES - used);
-        return `${fmtDay(clubDate(new Date(a.startsAt)), { weekday: "long", month: "long", day: "numeric" })} at ${fmtTime(t)}: ` +
-          `${used} of the club's ${CLUB_TABLES} tables are already booked, so only ${free} ${free === 1 ? "is" : "are"} free.`;
+        return `${when}: ${used} of the club's ${CLUB_TABLES} tables are already booked, so only ${free} ${free === 1 ? "is" : "are"} free.`;
       }
     }
   }

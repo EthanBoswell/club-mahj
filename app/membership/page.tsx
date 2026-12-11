@@ -1,8 +1,11 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/data";
 import { GRACE_DAYS, REMIND_DAYS, membershipState } from "@/lib/payments/membership-service";
 import { MEMBERSHIP_PRODUCT, formatPrice } from "@/lib/payments/catalog";
-import { getClubSettings } from "@/lib/admin/store";
+import { getClubSettings, getSignupSettings } from "@/lib/admin/store";
+import { claimFreeMembership } from "@/app/actions";
+import { signupOffer } from "@/lib/signup";
 import { currentSale, memberStanding } from "@/lib/members";
 import { cloverConfig } from "@/lib/payments/clover";
 import { getMembershipStore } from "@/lib/payments/memberships";
@@ -13,8 +16,8 @@ export const metadata = { title: "Membership | Club Mahj" };
 
 const fmt = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
-export default async function MembershipPage({ searchParams }: { searchParams: Promise<{ checkout?: string }> }) {
-  const { checkout } = await searchParams;
+export default async function MembershipPage({ searchParams }: { searchParams: Promise<{ checkout?: string; error?: string; free?: string }> }) {
+  const { checkout, error, free } = await searchParams;
   const user = await getUser();
   if (!user) redirect("/signin?returnTo=/membership");
 
@@ -27,6 +30,17 @@ export default async function MembershipPage({ searchParams }: { searchParams: P
   const sale = currentSale(await getClubSettings(), now);
   const regular = formatPrice(MEMBERSHIP_PRODUCT.priceCents);
   const price = sale ? formatPrice(sale.priceCents) : regular;
+  // While the admin's free membership offer runs (supabase/open-signup.sql), nobody is asked to pay:
+  // people without free time get a button to claim it, and people who have it see nothing to pay.
+  const freeUntil = signupOffer(await getSignupSettings(), now).freeUntil;
+  const onFreeTime = !!freeUntil && state.kind === "active" && state.paidThrough.getTime() <= freeUntil.getTime() + 60_000;
+  const canClaim = !!freeUntil && standing.kind !== "rejected" && !(state.kind === "active" && state.paidThrough >= freeUntil);
+  const claim = (
+    <form action={claimFreeMembership}>
+      <button className="btn btn-primary" type="submit">Get my free membership</button>
+    </form>
+  );
+  const freeDay = freeUntil?.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "America/New_York" });
 
   const renew = (label: string) => (
     <form action="/api/membership/renew" method="post">
@@ -47,7 +61,22 @@ export default async function MembershipPage({ searchParams }: { searchParams: P
         )}
         {checkout === "error" && <p className="notice notice-error" role="alert">We could not start your payment just now. Please try again in a moment.</p>}
 
-        {standing.kind === "pending" ? (
+        {error && <p className="notice notice-error" role="alert">{error}</p>}
+        {free && <p className="notice notice-info" role="status">You're a member! Head to the calendar to grab a seat.</p>}
+
+        {canClaim ? (
+          <div className="card" style={{ display: "grid", gap: 12 }}>
+            <h3 style={{ margin: 0 }}>Membership is free through {freeDay}</h3>
+            <p style={{ margin: 0 }}>No payment and no commitment. Press the button and you can reserve tables and sit at open play free right away.</p>
+            {claim}
+          </div>
+        ) : onFreeTime ? (
+          <div className="card" style={{ display: "grid", gap: 12 }}>
+            <h3 style={{ margin: 0 }}>You are a member, free</h3>
+            <p style={{ margin: 0 }}>Your free membership runs through <strong>{freeDay}</strong>. There's nothing to pay, and it doesn't renew by itself.</p>
+            <p style={{ margin: 0 }}><Link href="/calendar">See the calendar and grab a seat →</Link></p>
+          </div>
+        ) : standing.kind === "pending" ? (
           <div className="card" style={{ display: "grid", gap: 12 }}>
             <h3 style={{ margin: 0 }}>Your application is in</h3>
             <p style={{ margin: 0 }}>Club Mahj approves every new member. We will email you as soon as you are approved, with a link to pay for your first month.</p>

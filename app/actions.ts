@@ -25,6 +25,16 @@ async function authed(returnTo: string) {
   return { supabase, user: data.user };
 }
 
+/**
+ * While the admin's free membership offer runs, makes the signed-in person a free member before
+ * they reserve or join a table, so they're never asked for a fee. Does nothing when there is no
+ * offer, or before supabase/free-membership-everyone.sql has been run.
+ */
+async function claimIfOffered(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const { error } = await supabase.rpc("claim_free_membership");
+  if (error && !/function|schema cache|PGRST202/i.test(error.message)) console.error("free membership claim failed:", error.message);
+}
+
 const fail = (path: string, message: string): never =>
   redirect(`${path}?error=${encodeURIComponent(message)}`);
 
@@ -49,6 +59,7 @@ export async function reserveTable(formData: FormData) {
   const week = String(formData.get("week") ?? "");
   const confirmPage = reserveHref(sessionId, week);
   const { supabase } = await authed(confirmPage);
+  await claimIfOffered(supabase);
   const { data, error } = await supabase.rpc("reserve_table", {
     s: sessionId,
     table_title: String(formData.get("title") ?? "").trim().slice(0, 80) || null,
@@ -105,6 +116,7 @@ export async function cancelTable(formData: FormData) {
 export async function joinWithInvite(formData: FormData) {
   const token = String(formData.get("token"));
   const { supabase, user } = await authed(`/t/${token}`);
+  await claimIfOffered(supabase);
   const { data, error } = await supabase.rpc("join_with_invite", { token });
   if (error) return fail(`/t/${token}`, error.message);
   refresh(data as string);
@@ -142,6 +154,7 @@ export async function askToJoin(formData: FormData) {
   const id = String(formData.get("game_id"));
   const { supabase, user } = await authed(`/games/${id}`);
   const note = String(formData.get("note") ?? "").trim().slice(0, 300) || null;
+  await claimIfOffered(supabase);
   const { error } = await supabase.rpc("request_to_join", { g: id, request_note: note });
   if (error) return fail(`/games/${id}`, error.message);
   const game = await getGame(id);
@@ -375,4 +388,18 @@ export async function sendContactMessage(_prev: { ok: boolean; message: string }
     },
     user?.id ?? null,
   );
+}
+
+/** "Get my free membership" on the Membership page, while the admin's free membership offer runs. */
+export async function claimFreeMembership() {
+  const { supabase } = await authed("/membership");
+  const { data, error } = await supabase.rpc("claim_free_membership");
+  if (error) {
+    console.error("free membership claim failed:", error.message);
+    return fail("/membership", "We couldn't set up your free membership just now. Please contact the club.");
+  }
+  if (!data) return fail("/membership", "The free membership offer has ended, or your account can't take it. Please contact the club.");
+  revalidatePath("/membership");
+  revalidatePath("/calendar");
+  redirect("/membership?free=1");
 }

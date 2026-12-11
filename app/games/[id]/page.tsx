@@ -16,6 +16,8 @@ import { formatPrice } from "@/lib/payments/catalog";
 import { askState, type AskState, type TableRequest } from "@/lib/table-requests";
 import { ADD_REASONS, ADD_REASON_SHORT, REMOVE_REASONS, canTakeBack, describeChange, giveUpNote, isAddReason, type SeatChange } from "@/lib/seats";
 import { fmtWhen } from "@/lib/time";
+import { getSignupSettings } from "@/lib/admin/store";
+import { signupOffer } from "@/lib/signup";
 import { SKILL_LABEL, STYLE_LABEL } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -229,7 +231,7 @@ export default async function GamePage({ params, searchParams }: { params: Promi
                   </form>
                 )
               ) : ask ? (
-                <AskToJoin state={ask} gameId={game.id} started={started} member={member} credits={credits.length} />
+                <AskToJoin state={ask} gameId={game.id} started={started} member={member || !!signupOffer(await getSignupSettings(), now).freeUntil} credits={credits.length} />
               ) : member ? (
                 <form action={takeSeat}>
                   <input type="hidden" name="game_id" value={game.id} />

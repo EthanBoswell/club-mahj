@@ -32,10 +32,20 @@ describe("calendar admin", () => {
     const store = fakeCalendar();
     expect(await addSessions(store, form({ repeatWeeks: "4" }), "admin", () => "ser")).toEqual({ ok: true, message: "Added 4 weekly sessions." });
     expect(store.rows).toHaveLength(4);
-    const clash = await addSessions(store, form({ date: "2026-12-15", start: "19:00", end: "20:00", tables: "1", kind: "lesson" }), "admin");
+    const clash = await addSessions(store, form({ date: "2026-12-15", start: "19:00", end: "20:00", tables: "1" }), "admin");
     expect(clash.ok).toBe(false);
     expect(clash.message).toMatch(/December 15/);
     expect(store.rows).toHaveLength(4);
+  });
+
+  it("puts a lesson on the lesson table during full open play, but only one lesson at a time", async () => {
+    const store = fakeCalendar();
+    await addSessions(store, form(), "admin");
+    const lesson = form({ start: "19:00", end: "20:00", kind: "lesson" });
+    expect((await addSessions(store, lesson, "admin")).ok).toBe(true);
+    const second = await addSessions(store, form({ start: "19:30", end: "20:30", kind: "lesson" }), "admin");
+    expect(second).toMatchObject({ ok: false, message: expect.stringMatching(/lesson table is already booked/) });
+    expect(store.rows).toHaveLength(2);
   });
 
   it("edits one session without counting itself as a clash", async () => {

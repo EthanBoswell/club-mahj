@@ -30,7 +30,7 @@ export default function SessionFields({ d = {}, repeat = false }: { d?: SessionD
         </div>
       </div>
       <div className="row-2">
-        <label>Tables it uses
+        <label>Tables it uses (lessons always use the lesson table)
           <select name="tables" defaultValue={String(d.tables ?? CLUB_TABLES)}>
             {Array.from({ length: CLUB_TABLES }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} of {CLUB_TABLES}</option>)}
           </select>

@@ -58,7 +58,7 @@ export default async function AdminCalendar({ searchParams }: { searchParams: Pr
       <div className="wrap">
         <Link href="/admin" className="small">← Admin</Link>
         <h1 style={{ marginTop: 12 }}><span className="gold-text">Club calendar</span></h1>
-        <p className="lede">Put open play, club tables and lessons on the calendar. The club has {CLUB_TABLES} tables, and sessions at the same time can't use more than that. Members can see everything you publish.</p>
+        <p className="lede">Put open play, club tables and lessons on the calendar. Open play and club tables share the club's {CLUB_TABLES} tables, and sessions at the same time can't use more than that. Lessons and classes have their own lesson table, so they never take one of those {CLUB_TABLES}, but only one lesson can run at a time. Members can see everything you publish.</p>
         {!store && <p className="notice notice-error">Add SUPABASE_SERVICE_ROLE_KEY to the site settings to turn on the calendar.</p>}
         {msg && <p className="notice notice-info" role="status">{msg}</p>}
         {error && <p className="notice notice-error" role="alert">{error}</p>}

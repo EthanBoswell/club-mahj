@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient } from "./supabase/server";
 import { isConfigured } from "./supabase/config";
 import type { SeatChange } from "./seats";
@@ -27,14 +28,19 @@ const DEMO_LADDER: LadderRow[] = [
   { user_id: "d7", name: "Simone L.", rank: 7, wins: 1, losses: 4 },
 ];
 
-export async function getUser() {
+/**
+ * The signed-in visitor and their profile. Wrapped in React's cache so the nav, the page and any
+ * helpers on one request share a single Supabase auth check and profile query instead of each
+ * making their own round trip.
+ */
+export const getUser = cache(async function getUser() {
   if (!isConfigured) return null;
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   if (!data.user) return null;
   const { data: profile } = await supabase.from("profiles").select("*").eq("id", data.user.id).single();
   return { id: data.user.id, email: data.user.email ?? "", profile: profile as Profile | null };
-}
+});
 
 type GameRow = Omit<Game, "players" | "host"> & {
   host: { display_name: string } | { display_name: string }[] | null;

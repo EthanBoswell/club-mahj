@@ -30,5 +30,16 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|img/|favicon.ico).*)"],
+  matcher: [
+    {
+      source: "/((?!_next/static|_next/image|img/|favicon.ico).*)",
+      // Skip link prefetches: every link on screen prefetches, and each one used to cost a Supabase
+      // auth call. Real page loads and navigations still run this, and protected pages check
+      // sign-in themselves too.
+      missing: [
+        { type: "header", key: "next-router-prefetch" },
+        { type: "header", key: "purpose", value: "prefetch" },
+      ],
+    },
+  ],
 };

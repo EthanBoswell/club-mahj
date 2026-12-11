@@ -6,11 +6,17 @@ import GameCard from "@/components/GameCard";
 import Movement from "@/components/Movement";
 import { getGames } from "@/lib/data";
 import { getLadderView } from "@/lib/ladder-data";
+import { getSignupSettings } from "@/lib/admin/store";
+import { signupOffer } from "@/lib/signup";
+import { CLUB_TZ } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const [games, ladder] = await Promise.all([getGames(), getLadderView()]);
+  const [games, ladder, signup] = await Promise.all([getGames(), getLadderView(), getSignupSettings()]);
+  // While the admin's free membership offer runs, the card shows it; it goes back to $50 by itself when it ends.
+  const freeUntil = signupOffer(signup, new Date()).freeUntil;
+  const freeDay = freeUntil?.toLocaleDateString("en-US", { timeZone: CLUB_TZ, month: "long", day: "numeric" });
   const top = ladder.boards?.points.slice(0, 5) ?? [];
   const arrows = !!ladder.boards && ladder.boards.week > 1 && !!ladder.season && ladder.today <= ladder.season.endsOn;
   return (
@@ -72,8 +78,21 @@ export default async function Home() {
         <div className="wrap">
           <div className="card" style={{ maxWidth: 640, borderColor: "var(--gold)" }}>
             <span className="badge">Club Mahj membership</span>
-            <h2 style={{ margin: "12px 0 0" }}>$50/month</h2>
-            <h3 className="gold-text" style={{ margin: "0 0 12px" }}>Monthly membership</h3>
+            {freeUntil ? (
+              <>
+                <h2 style={{ margin: "12px 0 0" }}>
+                  <s style={{ opacity: 0.45, fontWeight: 400 }} aria-label="was $50 a month">$50/month</s>{" "}
+                  <span>Free</span>
+                </h2>
+                <h3 className="gold-text" style={{ margin: "0 0 12px" }}>Free membership through {freeDay}</h3>
+                <p style={{ marginTop: 0 }}><strong>No payment, no commitment.</strong> Sign up and grab a seat at open play right away. Nothing renews by itself.</p>
+              </>
+            ) : (
+              <>
+                <h2 style={{ margin: "12px 0 0" }}>$50/month</h2>
+                <h3 className="gold-text" style={{ margin: "0 0 12px" }}>Monthly membership</h3>
+              </>
+            )}
             <p>Membership unlocks member pricing on Club Mahj events, faster reservations, and private member-hosted tables.</p>
             <ul style={{ paddingLeft: 20, display: "grid", gap: 6 }}>
               <li>Member pricing is shown clearly on every event</li>
@@ -81,7 +100,9 @@ export default async function Home() {
               <li>Your profile keeps reservations and table details together</li>
             </ul>
             <div className="cta-row">
-              <Link className="btn btn-primary" href="/membership">Start membership →</Link>
+              {freeUntil
+                ? <Link className="btn btn-primary" href="/join">Join free →</Link>
+                : <Link className="btn btn-primary" href="/membership">Start membership →</Link>}
             </div>
           </div>
         </div>

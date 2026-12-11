@@ -41,10 +41,12 @@ export default function AuthForm({ mode, returnTo, instant = false }: { mode: "j
       });
       setBusy(false);
       if (error) return setError(error.message);
-      if (data.session) { router.push(returnTo); router.refresh(); }
-      else setInfo(instant
-        ? "Almost done! Check your email and tap the link to confirm your account, then you're in."
-        : "Check your email to confirm your account. We will email you again once the club approves your application.");
+      // With "Confirm email" off in Supabase (the setup we use), sign-up signs the person straight in.
+      if (data.session) { router.push(returnTo); router.refresh(); return; }
+      // No session: either Supabase still asks for email confirmation, or this email already has an account.
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+      if (!signInError) { router.push(returnTo); router.refresh(); return; }
+      setInfo("Your account is set up, but we couldn't sign you in yet. Try signing in, or contact the club if that doesn't work.");
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       setBusy(false);

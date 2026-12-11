@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
-import { getAdminStore } from "@/lib/admin/store";
+import { getAdminStore, getSignupSettings } from "@/lib/admin/store";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Admin | Club Mahj" };
@@ -9,6 +9,7 @@ export default async function AdminHome() {
   await requireAdmin("/admin");
   const store = getAdminStore();
   const pending = store ? (await store.listMembers()).filter((m) => m.status === "pending").length : 0;
+  const signup = await getSignupSettings();
 
   return (
     <section className="section">
@@ -32,6 +33,12 @@ export default async function AdminHome() {
             <h3>Membership price</h3>
             <p className="muted small">Run a sale price for a set time. Everyone who pays during the sale gets it.</p>
             <Link href="/admin/pricing">Set a sale →</Link>
+          </div>
+          <div className="tile tile-pink">
+            <h3>New sign-ups</h3>
+            <p className="muted">{signup.autoApprove ? "Approved automatically right now." : "Wait for your approval."}</p>
+            <p className="muted small">Let new people in without approval, and give them free membership for a while.</p>
+            <Link href="/admin/pricing#signup">Change sign-ups →</Link>
           </div>
           <div className="tile">
             <h3>Drop-in fee</h3>

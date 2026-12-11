@@ -5,7 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { isConfigured } from "@/lib/supabase/config";
 
-export default function AuthForm({ mode, returnTo }: { mode: "join" | "signin"; returnTo: string }) {
+export default function AuthForm({ mode, returnTo, instant = false }: { mode: "join" | "signin"; returnTo: string; instant?: boolean }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -42,7 +42,9 @@ export default function AuthForm({ mode, returnTo }: { mode: "join" | "signin"; 
       setBusy(false);
       if (error) return setError(error.message);
       if (data.session) { router.push(returnTo); router.refresh(); }
-      else setInfo("Check your email to confirm your account. We will email you again once the club approves your application.");
+      else setInfo(instant
+        ? "Almost done! Check your email and tap the link to confirm your account, then you're in."
+        : "Check your email to confirm your account. We will email you again once the club approves your application.");
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       setBusy(false);
@@ -91,7 +93,7 @@ export default function AuthForm({ mode, returnTo }: { mode: "join" | "signin"; 
       {error && <div className="notice notice-error" role="alert">{error}</div>}
       {info && <div className="notice notice-info" role="status">{info}</div>}
       <button className="btn btn-primary" disabled={busy} type="submit">
-        {busy ? "One moment…" : join ? "Apply to join" : "Sign in"}
+        {busy ? "One moment…" : join ? (instant ? "Join now" : "Apply to join") : "Sign in"}
       </button>
       <p className="small muted" style={{ margin: 0 }}>
         {join ? <>Already a member? <Link href="/signin">Sign in</Link></> : <>New here? <Link href="/join">Become a member</Link></>}

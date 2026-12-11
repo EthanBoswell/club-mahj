@@ -17,10 +17,17 @@ export async function middleware(request: NextRequest) {
       },
     },
   });
-  const { data } = await supabase.auth.getUser();
-
   const needsLogin = ["/dashboard", "/games/new", "/admin"].some((p) => request.nextUrl.pathname.startsWith(p));
-  if (needsLogin && !data.user) {
+  if (!needsLogin) {
+    // Public pages only need the session cookie kept fresh. getSession reads the cookie and calls
+    // Supabase only when the token has expired, instead of a round trip to Supabase Auth on every
+    // request. Pages that show who is signed in still check with getUser().
+    await supabase.auth.getSession();
+    return response;
+  }
+
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) {
     const login = request.nextUrl.clone();
     login.pathname = "/signin";
     login.search = `?returnTo=${encodeURIComponent(request.nextUrl.pathname)}`;

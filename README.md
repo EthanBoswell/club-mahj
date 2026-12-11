@@ -26,6 +26,9 @@ Run `supabase/open-signup.sql` in the SQL Editor (after `admin.sql`). It adds tw
 
 Then run `supabase/free-membership-everyone.sql` too. It gives the same free time to every account that isn't marked "not approved" (people approved earlier who never paid, and lapsed members), and adds a **Get my free membership** button on `/membership`. While the offer runs, reserving a table, asking to join, or using an invite link makes the person a free member first, so nobody is asked for a membership payment or the drop-in fee. Paid lessons and classes (the Book button) still cost what they cost.
 
+## No email confirmation
+Sign-up signs people straight in. For that, turn off **Confirm email** in Supabase (**Authentication -> Sign In / Providers -> Email**), then run `supabase/confirm-existing-users.sql` once so anyone who signed up earlier and never confirmed can sign in.
+
 ## Club calendar
 Run `supabase/calendar.sql` in the SQL Editor (after `admin.sql`). At `/admin/calendar` the admin publishes open play, club tables, and lessons or classes, once or weekly for up to 26 weeks, and can edit, cancel or restore them. Open play and club tables share the club's 3 tables, and sessions at the same time can't use more than that between them. Lessons and classes have their own 4th table, so they never take one of the 3, open play can never use it, and only one lesson runs at a time. (Optional: `supabase/lesson-table.sql` tidies the saved table count on upcoming lessons and lists any lessons that overlap.) Everyone sees the calendar at `/calendar` (Eastern time); lessons linked to a paid course get a Book button that pays through Clover. (The old /academy page now redirects to the calendar.)
 

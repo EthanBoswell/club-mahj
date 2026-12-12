@@ -107,7 +107,7 @@ export default async function GamePage({ params, searchParams }: { params: Promi
           {!fromCalendar && <span className="badge badge-jade">{SKILL_LABEL[game.skill]}</span>}
           <span className="badge badge-pink">{!open ? "Cancelled" : full ? "Table full" : `${game.seats - taken} seat${game.seats - taken > 1 ? "s" : ""} open`}</span>
         </div>
-        {reserved && <p className="notice notice-info" role="status">Your table is reserved, and all {game.seats} seats are open. Playing yourself? Press <strong>Take a seat myself</strong> below. Other players can now see the table on the calendar and take a seat straight away. You can also copy the invite link below and send it to friends, or add people yourself under Manage seats. Changed your mind? Use <strong>Cancel my table</strong> further down.</p>}
+        {reserved && <p className="notice notice-info" role="status">Your table is set up{seated ? ", and you have a seat" : `, and all ${game.seats} seats are open. Playing yourself? Press Take a seat myself below`}. Other players can now see the table on the calendar and take a seat straight away. You can also copy the invite link below and send it to friends, or add people yourself under Manage seats. Changed your mind? Use <strong>Cancel my table</strong> further down.</p>}
         {seatNotice === "taken" && <p className="notice notice-info" role="status">You have a seat. See you at the table!</p>}
         {seatNotice === "added" && <p className="notice notice-info" role="status">Added. They have a seat now.</p>}
         {seatNotice === "held" && <p className="notice notice-info" role="status">Seat saved. We've emailed them to pay the drop-in fee online; they're seated once they pay.</p>}

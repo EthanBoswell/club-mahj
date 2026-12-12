@@ -42,7 +42,7 @@ export default async function ReservePage({ searchParams }: { searchParams: Prom
     <section className="section">
       <div className="narrow" style={{ width: "min(640px, 100% - 32px)" }}>
         <Link href={back} className="small">← Back to the calendar</Link>
-        <h1 style={{ marginTop: 12 }}><span className="gold-text">Reserve a whole table</span></h1>
+        <h1 style={{ marginTop: 12 }}><span className="gold-text">Set up a table</span></h1>
         <p className="notice notice-info" style={{ marginTop: 0 }}>Just want to play? You don't need this page. Go <Link href={back}>back to the calendar</Link> and press <strong>Take a seat</strong> on a table with an open seat.</p>
         <p className="lede">{session.title} · {when}</p>
         {error && <p className="notice notice-error" role="alert">{error}</p>}
@@ -51,13 +51,17 @@ export default async function ReservePage({ searchParams }: { searchParams: Prom
           <div className="card" style={{ marginTop: 16, display: "grid", gap: 14 }}>
             <p className="muted small" style={{ margin: 0 }}>
               {state.left} of {session.tables} table{session.tables > 1 ? "s" : ""} still free. Nothing is reserved until you press
-              Confirm. All 4 seats start open (you can take one yourself on the next page). After that you get an invite link to send to your friends, you can add people yourself, and you can cancel up to {CHANGE_CUTOFF_HOURS} hours before it starts.
+              Confirm. Leave "I'm playing at this table" ticked to take a seat yourself, or untick it to leave all 4 seats open. After that you get an invite link to send to your friends, you can add people yourself, and you can cancel up to {CHANGE_CUTOFF_HOURS} hours before it starts.
             </p>
             <form className="stack" action={reserveTable}>
               <input type="hidden" name="session_id" value={session.id} />
               <input type="hidden" name="week" value={week ?? ""} />
               <label>Table name (optional)<input name="title" maxLength={80} placeholder={defaultName} /></label>
               <label>Note for your table (optional)<textarea name="notes" maxLength={500} /></label>
+              <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input type="checkbox" name="play" defaultChecked style={{ width: "auto" }} />
+                I'm playing at this table (take one of the 4 seats)
+              </label>
               <div className="actions">
                 <button className="btn btn-primary" type="submit">Confirm reservation</button>
                 <Link className="btn btn-ghost" href={back}>Cancel</Link>

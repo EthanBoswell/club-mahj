@@ -9,6 +9,9 @@ import { memberStanding } from "@/lib/members";
 import { formatPrice, getProduct } from "@/lib/payments/catalog";
 import { getMembershipStore } from "@/lib/payments/memberships";
 import { reserveHref, reserveState, type ReserveState } from "@/lib/reservations";
+import { startTableAndSit } from "@/app/actions";
+import { getSignupSettings } from "@/lib/admin/store";
+import { signupOffer } from "@/lib/signup";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Club calendar | Club Mahj", description: "Open play, club tables, lessons and classes at Club Mahj." };
@@ -25,33 +28,41 @@ function Book({ s }: { s: Session }) {
 }
 
 /**
- * Reserving takes a WHOLE table (all 4 seats) for the member to host. It is deliberately the quieter
- * button whenever someone else's table still has a seat, so "take a seat" is never mistaken for it.
+ * Open play is just seats. While someone else's table has an open seat, the Take a seat buttons on
+ * those tables are the only action. Once every table is full (or none is set up yet), Take a seat here
+ * sets up the next free table and seats the person in one tap. Admins also get a quiet link to set up
+ * a table they won't sit at.
  */
-function Reserve({ s, state, week, seatsToTake }: { s: Session; state: ReserveState | null; week: string; seatsToTake: boolean }) {
+function Reserve({ s, state, week, seatsToTake, offer, admin }: { s: Session; state: ReserveState | null; week: string; seatsToTake: boolean; offer: boolean; admin: boolean }) {
   if (!state) return null;
-  const left = "left" in state ? <div className="small muted">{state.left} of {s.tables} table{s.tables > 1 ? "s" : ""} free to reserve</div> : null;
-  switch (state.kind) {
+  const setUp = <Link className="small" href={reserveHref(s.id, week)}>Admin: set up a table</Link>;
+  const kind = state.kind === "members_only" && offer ? "reserve" : state.kind;
+  switch (kind) {
     case "reserve":
       return (
-        <div style={{ marginTop: 8, display: "grid", gap: 4 }}>
-          {left}
-          {/* Nothing is reserved yet: the next page asks the member to confirm, or go back. */}
-          <div><Link className={`btn ${seatsToTake ? "btn-ghost" : "btn-primary"} btn-sm`} href={reserveHref(s.id, week)}>Reserve a whole table</Link></div>
-          <div className="small muted">Hosting your own group? This books an empty table of 4 for you.</div>
+        <div style={{ marginTop: 8, display: "grid", gap: 6 }}>
+          {!seatsToTake && (
+            <form action={startTableAndSit}>
+              <input type="hidden" name="session_id" value={s.id} />
+              <input type="hidden" name="week" value={week} />
+              <button className="btn btn-primary btn-sm" type="submit">Take a seat →</button>
+            </form>
+          )}
+          {state.kind === "reserve" && admin && <div>{setUp}</div>}
         </div>
       );
     case "yours":
-      return <Link className="btn btn-gold btn-sm" href={`/games/${state.gameId}`}>Your table →</Link>;
+      return state.kind === "yours" ? <Link className="btn btn-gold btn-sm" href={`/games/${state.gameId}`}>Your table →</Link> : null;
     case "full":
-      return <div className="small muted">All tables reserved</div>;
+      return seatsToTake ? null : <div className="small muted">All seats taken</div>;
     case "started":
       return null;
     case "sign_in":
-      return <>{left}<Link className="small" href={`/signin?returnTo=${encodeURIComponent(`/calendar?week=${week}`)}`}>Members: sign in to reserve a whole table</Link></>;
+      return seatsToTake ? null : <Link className="btn btn-primary btn-sm" href={`/signin?returnTo=${encodeURIComponent(`/calendar?week=${week}`)}`}>Sign in to take a seat</Link>;
     case "members_only":
-      return <>{left}<Link className="small" href="/membership">Reserving a whole table is for members</Link></>;
+      return seatsToTake ? null : <Link className="small" href="/membership">Membership needed to take a seat</Link>;
   }
+  return null;
 }
 
 /** Tables someone has reserved at an open-play session. Taking a seat at one is the main action. */
@@ -87,6 +98,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const sessions = (store ? await store.between(from, to) : demoSessions(now).filter((s) => s.startsAt < to.toISOString() && s.endsAt > from.toISOString()))
     .filter((s) => s.status !== "cancelled");
   const [reserved, user] = await Promise.all([getReservations(sessions.filter((s) => s.kind === "open_play").map((s) => s.id)), getUser()]);
+  // While the free membership offer runs, anyone signed in can take a seat: the action makes them a free member first.
+  const offer = !!signupOffer(await getSignupSettings(), now).freeUntil;
   const memberships = getMembershipStore();
   const viewer = user
     ? { id: user.id, standing: memberStanding(user.profile?.member_status, memberships ? await memberships.get(user.id) : null, now), admin: !!user.profile?.is_admin }
@@ -98,7 +111,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       <div className="wrap page-head">
         <span className="eyebrow">What's on</span>
         <h1 style={{ margin: 0 }}><span className="gold-text">Club calendar</span></h1>
-        <p className="lede" style={{ marginTop: 10 }}>Open play, club tables, lessons and classes. All times are Eastern. To play, press <strong>Take a seat</strong> on any table with an open seat. To host your own group of 4, use <strong>Reserve a whole table</strong>.</p>
+        <p className="lede" style={{ marginTop: 10 }}>Open play, club tables, lessons and classes. All times are Eastern. To play open play, press <strong>Take a seat</strong>. You're seated straight away.</p>
         {error && <p className="notice notice-error" role="alert">{error}</p>}
         {cancelled && <p className="notice notice-info" role="status">Your table is cancelled.</p>}
         {checkout === "error" && <p className="notice notice-error" role="alert">We could not start your payment just now. Please try again in a moment.</p>}
@@ -114,7 +127,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             <Book s={s} />
             <Tables s={s} tables={reserved.get(s.id) ?? []} viewerId={user?.id ?? null} now={now} />
             <Reserve s={s} week={week} state={reserveState(s, reserved.get(s.id) ?? [], viewer, now)}
-              seatsToTake={(reserved.get(s.id) ?? []).some((t) => t.seats > t.players && t.hostId !== user?.id) && new Date(s.startsAt) > now} />
+              seatsToTake={(reserved.get(s.id) ?? []).some((t) => t.seats > t.players && t.hostId !== user?.id) && new Date(s.startsAt) > now}
+              offer={offer} admin={!!viewer?.admin} />
           </>
         )} now={now} />
       </div>

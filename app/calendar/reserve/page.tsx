@@ -42,7 +42,8 @@ export default async function ReservePage({ searchParams }: { searchParams: Prom
     <section className="section">
       <div className="narrow" style={{ width: "min(640px, 100% - 32px)" }}>
         <Link href={back} className="small">← Back to the calendar</Link>
-        <h1 style={{ marginTop: 12 }}><span className="gold-text">Reserve a table</span></h1>
+        <h1 style={{ marginTop: 12 }}><span className="gold-text">Reserve a whole table</span></h1>
+        <p className="notice notice-info" style={{ marginTop: 0 }}>Just want to play? You don't need this page. Go <Link href={back}>back to the calendar</Link> and press <strong>Take a seat</strong> on a table with an open seat.</p>
         <p className="lede">{session.title} · {when}</p>
         {error && <p className="notice notice-error" role="alert">{error}</p>}
 

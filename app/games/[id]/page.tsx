@@ -107,7 +107,8 @@ export default async function GamePage({ params, searchParams }: { params: Promi
           {!fromCalendar && <span className="badge badge-jade">{SKILL_LABEL[game.skill]}</span>}
           <span className="badge badge-pink">{!open ? "Cancelled" : full ? "Table full" : `${game.seats - taken} seat${game.seats - taken > 1 ? "s" : ""} open`}</span>
         </div>
-        {reserved && <p className="notice notice-info" role="status">Your table is reserved, and all {game.seats} seats are open. Playing yourself? Press <strong>Take a seat myself</strong> below. Other players can now see the table on the calendar and ask to join; you'll get an email for each request. You can also copy the invite link below and send it to friends, or add people yourself under Manage seats. Changed your mind? Use <strong>Cancel my table</strong> further down.</p>}
+        {reserved && <p className="notice notice-info" role="status">Your table is reserved, and all {game.seats} seats are open. Playing yourself? Press <strong>Take a seat myself</strong> below. Other players can now see the table on the calendar and take a seat straight away. You can also copy the invite link below and send it to friends, or add people yourself under Manage seats. Changed your mind? Use <strong>Cancel my table</strong> further down.</p>}
+        {seatNotice === "taken" && <p className="notice notice-info" role="status">You have a seat. See you at the table!</p>}
         {seatNotice === "added" && <p className="notice notice-info" role="status">Added. They have a seat now.</p>}
         {seatNotice === "held" && <p className="notice notice-info" role="status">Seat saved. We've emailed them to pay the drop-in fee online; they're seated once they pay.</p>}
         {seatNotice === "swapped" && <p className="notice notice-info" role="status">Seat changed.</p>}
@@ -131,7 +132,7 @@ export default async function GamePage({ params, searchParams }: { params: Promi
         {isHost && open && token && (
           <div className="card" style={{ marginTop: 16, display: "grid", gap: 10 }}>
             <h3 style={{ margin: 0 }}>Invite friends</h3>
-            <p className="muted small" style={{ margin: 0 }}>Send this to the friends you want at your table: no need to accept them. Members take a seat straight away. Anyone else with a Club Mahj account gets a held seat and pays the drop-in fee to take it. People without the link ask to join and wait for you to accept.</p>
+            <p className="muted small" style={{ margin: 0 }}>Send this to the friends you want at your table: no need to accept them. Members take a seat straight away. Anyone else with a Club Mahj account gets a held seat and pays the drop-in fee to take it. Anyone can also take an open seat straight from the calendar.</p>
             <CopyLink url={inviteUrl(siteBase(), token)} />
           </div>
         )}
@@ -196,7 +197,7 @@ export default async function GamePage({ params, searchParams }: { params: Promi
               {!user ? (
                 fromCalendar ? (
                   <>
-                    <Link className="btn btn-primary" href={`/signin?returnTo=/games/${game.id}`}>Sign in to ask to join</Link>
+                    <Link className="btn btn-primary" href={`/signin?returnTo=/games/${game.id}`}>Sign in to take a seat</Link>
                     <Link className="btn btn-ghost" href={`/join?returnTo=${encodeURIComponent(`/games/${game.id}`)}`}>Create an account</Link>
                   </>
                 ) : <Link className="btn btn-primary" href={`/signin?returnTo=/games/${game.id}`}>Sign in</Link>
@@ -230,6 +231,9 @@ export default async function GamePage({ params, searchParams }: { params: Promi
                     <button className="btn btn-primary" type="submit" disabled={full}>{full ? "Table full" : "Take a seat myself"}</button>
                   </form>
                 )
+              ) : ask && (ask.kind === "ask" || ask.kind === "pending" || ask.kind === "declined" || ask.kind === "full") ? (
+                <TakeSeat gameId={game.id} full={full} started={started}
+                  free={member || !!signupOffer(await getSignupSettings(), now).freeUntil} credits={credits.length} />
               ) : ask ? (
                 <AskToJoin state={ask} gameId={game.id} started={started} member={member || !!signupOffer(await getSignupSettings(), now).freeUntil} credits={credits.length} />
               ) : member ? (
@@ -342,6 +346,23 @@ export default async function GamePage({ params, searchParams }: { params: Promi
 }
 
 /** What someone who isn't at a calendar table can do: ask to join, wait, pay, or why they can't. */
+/** One tap and you're seated (or, for a non-member with a drop-in fee, your seat is held to pay for). */
+function TakeSeat({ gameId, full, started, free, credits }: { gameId: string; full: boolean; started: boolean; free: boolean; credits: number }) {
+  if (started) return <p className="muted small" style={{ margin: 0 }}>This table has already started.</p>;
+  if (full) return <p className="muted small" style={{ margin: 0 }}>This table is full. Try another table on the calendar.</p>;
+  return (
+    <form action={takeSeat} className="stack">
+      <input type="hidden" name="game_id" value={gameId} />
+      <div><button className="btn btn-primary" type="submit">Take a seat</button></div>
+      <p className="muted small" style={{ margin: 0 }}>
+        {free ? "You're seated straight away. Open play is free for members."
+          : credits > 0 ? "You're seated straight away using your seat credit."
+          : "Your seat is held straight away. Pay the drop-in fee on the next screen to keep it."}
+      </p>
+    </form>
+  );
+}
+
 function AskToJoin({ state, gameId, started, member, credits }: { state: AskState; gameId: string; started: boolean; member: boolean; credits: number }) {
   const say = (text: string) => <p className="muted small" style={{ margin: 0 }}>{text}</p>;
   switch (state.kind) {

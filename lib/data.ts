@@ -50,31 +50,43 @@ const one = <T,>(v: T | T[] | null) => (Array.isArray(v) ? v[0] ?? null : v);
 function toGame(g: GameRow): Game {
   return {
     ...g,
-    host: one(g.host),
-    players: (g.game_players ?? []).map((p) => ({ user_id: p.user_id, name: one(p.profiles)?.display_name ?? "Member" })),
+    host: one(g.host ?? null),
+    players: (g.game_players ?? []).map((p) => ({ user_id: p.user_id, name: one(p.profiles ?? null)?.display_name ?? "Member" })),
   };
 }
 
 // Named columns, not "*": the invite token is hidden from the browser key (see supabase/reservations.sql).
 const GAME_COLUMNS = "id, host_id, title, style, skill, starts_at, location_name, city, seats, notes, status, session_id";
-const GAME_SELECT = `${GAME_COLUMNS}, host:profiles!games_host_id_fkey(display_name), game_players(user_id, profiles(display_name))`;
+// game_players points at profiles twice (user_id, and added_by from seat-management.sql), so the seat's
+// name must say which link to follow (!user_id). Without it Supabase refuses the whole query as
+// ambiguous, and every table page shows "not found".
+export const GAME_SELECT = `${GAME_COLUMNS}, host:profiles!games_host_id_fkey(display_name), game_players(user_id, profiles!user_id(display_name))`;
+// Fallback with no names at all, so a schema surprise shows a table with "Member" seats instead of a 404.
+const GAME_SELECT_PLAIN = `${GAME_COLUMNS}, game_players(user_id)`;
 
 export async function getGames(): Promise<Game[]> {
   if (!isConfigured) return DEMO_GAMES;
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("games")
-    .select(GAME_SELECT)
-    .eq("status", "open")
-    .gte("starts_at", new Date(Date.now() - 3 * 3600000).toISOString())
-    .order("starts_at");
+  const since = new Date(Date.now() - 3 * 3600000).toISOString();
+  const query = (cols: string) => supabase.from("games").select(cols).eq("status", "open").gte("starts_at", since).order("starts_at");
+  let { data, error } = await query(GAME_SELECT);
+  if (error) {
+    console.error("getGames: falling back to a plain select:", error.message);
+    ({ data, error } = await query(GAME_SELECT_PLAIN));
+  }
   return ((data ?? []) as unknown as GameRow[]).map(toGame);
 }
 
 export async function getGame(id: string): Promise<Game | null> {
   if (!isConfigured) return DEMO_GAMES.find((g) => g.id === id) ?? null;
   const supabase = await createClient();
-  const { data } = await supabase.from("games").select(GAME_SELECT).eq("id", id).single();
+  let { data, error } = await supabase.from("games").select(GAME_SELECT).eq("id", id).maybeSingle();
+  if (error) {
+    // Not "no such table": the query itself failed. Log it and try without names rather than 404.
+    console.error("getGame: falling back to a plain select:", error.message);
+    ({ data, error } = await supabase.from("games").select(GAME_SELECT_PLAIN).eq("id", id).maybeSingle());
+    if (error) console.error("getGame failed:", error.message);
+  }
   return data ? toGame(data as unknown as GameRow) : null;
 }
 

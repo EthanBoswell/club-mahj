@@ -70,3 +70,12 @@ describe("admins reserving", () => {
     expect(reserveState(session, [{ gameId: "g1", hostId: "a" }], admin, NOW)).toEqual({ kind: "reserve", left: 1 });
   });
 });
+
+describe("club tables take seats like open play", () => {
+  it("offers a seat at a club table, but not at a lesson", () => {
+    const viewer = { id: "u1", standing: { kind: "active" } as any };
+    const now = new Date("2026-12-01T00:00:00.000Z");
+    expect(reserveState({ ...session, kind: "set_table" }, [], viewer, now)).toEqual({ kind: "reserve", left: 2 });
+    expect(reserveState({ ...session, kind: "lesson" }, [], viewer, now)).toBeNull();
+  });
+});

@@ -3,7 +3,7 @@ import { addCalendarSessions, cancelCalendarSession, restoreCalendarSession } fr
 import SessionFields from "@/components/SessionFields";
 import WeekCalendar from "@/components/WeekCalendar";
 import { requireAdmin } from "@/lib/auth";
-import { CLUB_TABLES, clubDate, isDate, weekOf, weekStart, type Session } from "@/lib/calendar";
+import { CLUB_TABLES, clubDate, hasSeats, isDate, weekOf, weekStart, type Session } from "@/lib/calendar";
 import { getCalendarStore } from "@/lib/calendar-store";
 import { getReservations } from "@/lib/data";
 
@@ -18,13 +18,13 @@ export default async function AdminCalendar({ searchParams }: { searchParams: Pr
   const store = getCalendarStore();
   const { from, to } = weekOf(week);
   const sessions = store ? await store.between(from, to) : [];
-  const reserved = await getReservations(sessions.filter((s) => s.kind === "open_play").map((s) => s.id));
+  const reserved = await getReservations(sessions.filter((s) => hasSeats(s.kind)).map((s) => s.id));
 
   const tools = (s: Session) => {
     const n = reserved.get(s.id)?.length ?? 0;
     return (
     <>
-    {s.kind === "open_play" && s.status === "scheduled" && (
+    {hasSeats(s.kind) && s.status === "scheduled" && (
       <div className="small"><strong>{n}</strong> of {s.tables} reserved{n > 0 ? ". Cancelling also cancels these tables." : ""}</div>
     )}
     <div className="actions">

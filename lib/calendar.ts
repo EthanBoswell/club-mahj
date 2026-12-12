@@ -13,6 +13,9 @@ export const CLUB_TABLES = 3;
 export const LESSON_TABLES = 1;
 export const MAX_REPEAT_WEEKS = 26;
 
+/** Session kinds people take seats at, one tap, from the calendar: open play and club tables. Lessons are booked. */
+export const hasSeats = (kind: SessionKind) => kind === "open_play" || kind === "set_table";
+
 export type SessionKind = "open_play" | "set_table" | "lesson";
 
 export const KIND_LABEL: Record<SessionKind, string> = {
@@ -23,7 +26,7 @@ export const KIND_LABEL: Record<SessionKind, string> = {
 
 export const KIND_HELP: Record<SessionKind, string> = {
   open_play: "Open tables members can reserve to play with friends.",
-  set_table: "A table the club runs at a set time.",
+  set_table: "A table the club runs at a set time. Press Take a seat to play.",
   lesson: "A private lesson or class on the lesson table, booked and paid for from the calendar.",
 };
 

@@ -11,7 +11,7 @@ import { getLadderStore } from "@/lib/ladder-store";
 import { logScores } from "@/lib/ladder-service";
 import { emailConfigured, sendEmail } from "@/lib/email/send";
 import { siteBase } from "@/lib/site";
-import { reserveHref } from "@/lib/reservations";
+import { calendarHref, reserveHref } from "@/lib/reservations";
 import { joinRequestEmail, requestAnswerEmail } from "@/lib/table-requests";
 import { isAddReason, isRemoveReason, isUserId, seatAddedEmail, seatGivenUpEmail, seatRemovedEmail, tableMovedEmail } from "@/lib/seats";
 import { getTableRequestStore } from "@/lib/table-requests-store";
@@ -66,8 +66,36 @@ export async function reserveTable(formData: FormData) {
     table_notes: String(formData.get("notes") ?? "").trim().slice(0, 500) || null,
   });
   if (error) redirect(`${confirmPage}&error=${encodeURIComponent(error.message)}`);
+  // "I'm playing at this table" is ticked by default, so whoever sets up a table sits at it unless they say not.
+  const playing = formData.get("play") === "on";
+  if (playing) await seatMyself(supabase, data as string);
   refresh(data as string);
-  redirect(`/games/${data}?reserved=1`);
+  redirect(`/games/${data}?reserved=1${playing ? "&playing=1" : ""}`);
+}
+
+/** Puts the signed-in person in a seat at a table they just set up, through the same step as "Take a seat myself". */
+async function seatMyself(supabase: Awaited<ReturnType<typeof createClient>>, gameId: string) {
+  const { data: me } = await supabase.auth.getUser();
+  if (!me.user) return;
+  const { data: member } = await supabase.rpc("is_member");
+  const { error } = await supabase.rpc("host_add_player", { g: gameId, person: me.user.id, why: member ? "member" : "staff", why_note: null });
+  if (error) console.error("seating the table's creator failed:", error.message);
+}
+
+/**
+ * Open play "Take a seat" when no table has an open seat yet: sets up the next free table at the
+ * session and seats the person at it, in one tap.
+ */
+export async function startTableAndSit(formData: FormData) {
+  const sessionId = String(formData.get("session_id") ?? "");
+  const back = calendarHref(String(formData.get("week") ?? ""));
+  const { supabase } = await authed(back);
+  await claimIfOffered(supabase);
+  const { data, error } = await supabase.rpc("reserve_table", { s: sessionId, table_title: null, table_notes: null });
+  if (error) redirect(`${back}${back.includes("?") ? "&" : "?"}error=${encodeURIComponent(error.message)}`);
+  await seatMyself(supabase, data as string);
+  refresh(data as string);
+  redirect(`/games/${data}?seat=taken`);
 }
 
 export async function updateTable(formData: FormData) {

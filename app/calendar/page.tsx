@@ -2,7 +2,7 @@ import Link from "next/link";
 import DemoBanner from "@/components/DemoBanner";
 import Flyers from "@/components/Flyers";
 import WeekCalendar from "@/components/WeekCalendar";
-import { KIND_HELP, KIND_LABEL, clubDate, isDate, weekOf, weekStart, type Session, type SessionKind } from "@/lib/calendar";
+import { KIND_HELP, KIND_LABEL, clubDate, hasSeats, isDate, weekOf, weekStart, type Session, type SessionKind } from "@/lib/calendar";
 import { demoSessions, getCalendarStore } from "@/lib/calendar-store";
 import { getReservations, getUser, type ReservedTable } from "@/lib/data";
 import { memberStanding } from "@/lib/members";
@@ -67,7 +67,7 @@ function Reserve({ s, state, week, seatsToTake, offer, admin }: { s: Session; st
 
 /** Tables someone has reserved at an open-play session. Taking a seat at one is the main action. */
 function Tables({ s, tables, viewerId, now }: { s: Session; tables: ReservedTable[]; viewerId: string | null; now: Date }) {
-  if (s.kind !== "open_play" || tables.length === 0) return null;
+  if (!hasSeats(s.kind) || tables.length === 0) return null;
   const started = new Date(s.startsAt) <= now;
   return (
     <ul className="small" style={{ listStyle: "none", padding: 0, margin: "8px 0", display: "grid", gap: 8 }}>
@@ -97,7 +97,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   // Cancelled sessions come off the public calendar; the admin calendar still lists them so they can be restored.
   const sessions = (store ? await store.between(from, to) : demoSessions(now).filter((s) => s.startsAt < to.toISOString() && s.endsAt > from.toISOString()))
     .filter((s) => s.status !== "cancelled");
-  const [reserved, user] = await Promise.all([getReservations(sessions.filter((s) => s.kind === "open_play").map((s) => s.id)), getUser()]);
+  const [reserved, user] = await Promise.all([getReservations(sessions.filter((s) => hasSeats(s.kind)).map((s) => s.id)), getUser()]);
   // While the free membership offer runs, anyone signed in can take a seat: the action makes them a free member first.
   const offer = !!signupOffer(await getSignupSettings(), now).freeUntil;
   const memberships = getMembershipStore();

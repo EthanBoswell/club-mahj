@@ -1,4 +1,4 @@
-import type { Session } from "./calendar";
+import { hasSeats, type Session } from "./calendar";
 import type { Standing } from "./members";
 
 /** Hosts can cancel a table until this long before it starts. (Changing its date/time works until it starts.) */
@@ -26,7 +26,7 @@ export function reserveState(
   viewer: { id: string; standing: Standing; admin?: boolean } | null,
   now: Date,
 ): ReserveState | null {
-  if (s.kind !== "open_play" || s.status !== "scheduled") return null;
+  if (!hasSeats(s.kind) || s.status !== "scheduled") return null;
   // Admins can set up several tables in one session, so they keep the Reserve button.
   const mine = viewer && !viewer.admin && reserved.find((r) => r.hostId === viewer.id);
   if (mine) return { kind: "yours", gameId: mine.gameId };

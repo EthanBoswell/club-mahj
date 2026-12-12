@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { addToTable, askToJoin, cancelTable, decideRequest, editSeat, giveUpSeat, leaveSeat, logLadderScores, moveTable, takeBackSeat, takeSeat, updateTable, withdrawRequest } from "@/app/actions";
 import CopyLink from "@/components/CopyLink";
 import ScoreForm from "@/components/ScoreForm";
-import { clubDate, fmtDay, fmtTime, type Session } from "@/lib/calendar";
+import { clubDate, fmtDay, fmtTime, hasSeats, type Session } from "@/lib/calendar";
 import { getCalendarStore } from "@/lib/calendar-store";
 import { getGame, getInviteToken, getMyCredits, getPeople, getReservations, getSeatChanges, getSeatDetails, getSeatsTaken, getTableRequests, getUser, type SeatDetail } from "@/lib/data";
 import { canLogScores, describeGame, seasonFor, type LoggedSession } from "@/lib/ladder";
@@ -30,7 +30,7 @@ async function movableSessions(currentSession: string | null | undefined, now: D
   if (!store) return [];
   const from = now;
   const open = (await store.between(from, new Date(now.getTime() + 56 * 86400000)))
-    .filter((s) => s.kind === "open_play" && s.status === "scheduled" && s.startsAt > from.toISOString() && s.id !== currentSession);
+    .filter((s) => hasSeats(s.kind) && s.status === "scheduled" && s.startsAt > from.toISOString() && s.id !== currentSession);
   const taken = await getReservations(open.map((s) => s.id));
   return open.filter((s) => (taken.get(s.id)?.length ?? 0) < s.tables);
 }

@@ -20,6 +20,11 @@ export interface TableRequestStore {
   seatPaid(requestId: string): Promise<"seated" | "paid">;
   /** Name and email for a notification. */
   contact(userId: string): Promise<{ email: string; name: string } | null>;
+  /**
+   * The table's invite token. Server-only: "Take a seat" uses it to seat people straight away through
+   * the same database function as the invite link, so nobody waits for the host to accept.
+   */
+  inviteToken(gameId: string): Promise<string | null>;
 }
 
 export function getTableRequestStore(): TableRequestStore | null {
@@ -55,6 +60,11 @@ export function getTableRequestStore(): TableRequestStore | null {
       ]);
       const mail = u?.user?.email;
       return mail ? { email: mail, name: (p as { display_name: string } | null)?.display_name ?? "" } : null;
+    },
+    async inviteToken(gameId) {
+      const { data, error } = await db.from("games").select("invite_token").eq("id", gameId).maybeSingle();
+      if (error) console.error("invite token lookup failed:", error.message);
+      return (data as { invite_token: string | null } | null)?.invite_token ?? null;
     },
   };
 }

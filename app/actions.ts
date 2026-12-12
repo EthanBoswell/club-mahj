@@ -125,14 +125,28 @@ export async function joinWithInvite(formData: FormData) {
   redirect(seat ? `/games/${data}` : `/games/${data}?held=1`);
 }
 
+/**
+ * Take a seat, straight away. No request and no waiting for the host.
+ * For a calendar table this goes through join_with_invite, the same database function as the invite
+ * link: members (including everyone on the free membership offer) and anyone when the drop-in fee is
+ * $0 are seated at once; anyone else gets the seat held and pays the drop-in fee on the next screen.
+ */
 export async function takeSeat(formData: FormData) {
   const id = String(formData.get("game_id"));
   const { supabase, user } = await authed(`/games/${id}`);
-  const { error } = await supabase.from("game_players").insert({ game_id: id, user_id: user.id });
-  if (error) return fail(`/games/${id}`, error.message);
-  revalidatePath(`/games/${id}`);
-  revalidatePath("/games");
-  redirect(`/games/${id}`);
+  await claimIfOffered(supabase);
+  const token = await getTableRequestStore()?.inviteToken(id);
+  if (token) {
+    const { error } = await supabase.rpc("join_with_invite", { token });
+    if (error) return fail(`/games/${id}`, error.message);
+  } else {
+    // Older tables not on the calendar, or no service key: members insert their own seat.
+    const { error } = await supabase.from("game_players").insert({ game_id: id, user_id: user.id });
+    if (error) return fail(`/games/${id}`, error.message);
+  }
+  refresh(id);
+  const { data: seat } = await supabase.from("game_players").select("user_id").eq("game_id", id).eq("user_id", user.id).maybeSingle();
+  redirect(seat ? `/games/${id}?seat=taken` : `/games/${id}?held=1`);
 }
 
 // ---------- Asking to join a table ----------

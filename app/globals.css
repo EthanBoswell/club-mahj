@@ -171,7 +171,11 @@ textarea { min-height: 90px; resize: vertical; }
 
 @media (max-width: 860px) {
   .hero-grid, .grid-3, .grid-2 { grid-template-columns: 1fr; }
-  .hero-art { transform: none; order: -1; }
+  .hero-art { transform: none; order: 0; }
+  .hero { padding: 32px 0 24px; }
+  .hero-grid { gap: 28px; }
+  .hero .cta-row { display: grid; gap: 10px; }
+  .hero .cta-row .btn { width: 100%; text-align: center; }
   .rung { grid-template-columns: 48px 1fr; }
   .rung .record, .rung .actions { grid-column: 2; text-align: left; }
   .row-2 { grid-template-columns: 1fr; }

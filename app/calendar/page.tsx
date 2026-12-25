@@ -88,15 +88,16 @@ function Tables({ s, tables, viewerId, now }: { s: Session; tables: ReservedTabl
   );
 }
 
-export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ week?: string; checkout?: string; error?: string; cancelled?: string }> }) {
-  const { week: asked, checkout, error, cancelled } = await searchParams;
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ week?: string; checkout?: string; error?: string; cancelled?: string; view?: string }> }) {
+  const { week: asked, checkout, error, cancelled, view } = await searchParams;
+  const openOnly = view === "open-play";
   const now = new Date();
   const week = weekStart(isDate(asked) ? asked : clubDate(now));
   const store = getCalendarStore();
   const { from, to } = weekOf(week);
   // Cancelled sessions come off the public calendar; the admin calendar still lists them so they can be restored.
   const sessions = (store ? await store.between(from, to) : demoSessions(now).filter((s) => s.startsAt < to.toISOString() && s.endsAt > from.toISOString()))
-    .filter((s) => s.status !== "cancelled");
+    .filter((s) => s.status !== "cancelled" && (!openOnly || hasSeats(s.kind)));
   const [reserved, user] = await Promise.all([getReservations(sessions.filter((s) => hasSeats(s.kind)).map((s) => s.id)), getUser()]);
   // While the free membership offer runs, anyone signed in can take a seat: the action makes them a free member first.
   const offer = !!signupOffer(await getSignupSettings(), now).freeUntil;
@@ -110,19 +111,19 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       <DemoBanner />
       <div className="wrap page-head">
         <span className="eyebrow">What's on</span>
-        <h1 style={{ margin: 0 }}><span className="gold-text">Club calendar</span></h1>
-        <p className="lede" style={{ marginTop: 10 }}>Open play, club tables, lessons and classes. All times are Eastern. To play open play, press <strong>Take a seat</strong>. You're seated straight away.</p>
+        <h1 style={{ margin: 0 }}><span className="gold-text">{openOnly ? "Find Open Play" : "Club calendar"}</span></h1>
+        <p className="lede" style={{ marginTop: 10 }}>{openOnly ? "Open play and club tables." : "Open play, club tables, lessons and classes."} All times are Eastern. To play open play, press <strong>Take a seat</strong>. You're seated straight away.</p>
         {error && <p className="notice notice-error" role="alert">{error}</p>}
         {cancelled && <p className="notice notice-info" role="status">Your table is cancelled.</p>}
         {checkout === "error" && <p className="notice notice-error" role="alert">We could not start your payment just now. Please try again in a moment.</p>}
         {checkout === "unavailable" && <p className="notice notice-info" role="status">Online payment isn't switched on yet. Please contact the club to book.</p>}
       </div>
       <div className="wrap" style={{ paddingBottom: 40 }}>
-        <Flyers heading="Events and news" />
+        {!openOnly && <Flyers heading="Events and news" />}
         <div className="legend">
-          {(Object.keys(KIND_LABEL) as SessionKind[]).map((k) => <span key={k} className={`l-${k}`} title={KIND_HELP[k]}>{KIND_LABEL[k]}</span>)}
+          {(Object.keys(KIND_LABEL) as SessionKind[]).filter(k => !openOnly || hasSeats(k)).map((k) => <span key={k} className={`l-${k}`} title={KIND_HELP[k]}>{KIND_LABEL[k]}</span>)}
         </div>
-        <WeekCalendar week={week} sessions={sessions} basePath="/calendar" actions={(s) => (
+        <WeekCalendar week={week} sessions={sessions} basePath="/calendar" view={openOnly ? "open-play" : undefined} actions={(s) => (
           <>
             <Book s={s} />
             <Tables s={s} tables={reserved.get(s.id) ?? []} viewerId={user?.id ?? null} now={now} />

@@ -29,12 +29,12 @@ export default async function Home() {
             <p className="tagline">Bringing us together, one tile at a time</p>
             <h1><span className="gold-text">Club Mahj</span></h1>
             <p className="lede">
-              A mahjong community that actually gets you to the table. Find a game tonight, put out your own invite,
-              and climb the club ladder.
+              New to Mahjong? Ready to play? Find your next lesson, join a table, or stay in the loop with Club Mahj.
             </p>
             <div className="cta-row">
-              <Link className="btn btn-primary" href="/join">Become a member</Link>
-              <Link className="btn btn-ghost" href="/calendar">See the calendar</Link>
+              <Link className="btn btn-primary" href="/learn">Learn to Play</Link>
+              <Link className="btn btn-ghost" href="/calendar?view=open-play">Find Open Play</Link>
+              <Link className="btn btn-ghost" href="/updates">Text Me About Upcoming Events</Link>
             </div>
           </div>
           <div className="hero-art">

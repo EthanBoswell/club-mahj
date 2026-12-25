@@ -4,21 +4,21 @@ import { KIND_LABEL, addDays, byDay, clubDate, fmtDay, fmtTime, weekOf, type Ses
 
 /** One week of the club calendar, Sunday to Saturday, in Eastern time. */
 export default function WeekCalendar({
-  week, sessions, basePath, actions, now = new Date(),
+  week, sessions, basePath, actions, now = new Date(), view,
 }: {
-  week: string; sessions: Session[]; basePath: string; actions?: (s: Session) => ReactNode; now?: Date;
+  week: string; sessions: Session[]; basePath: string; view?: string; actions?: (s: Session) => ReactNode; now?: Date;
 }) {
   const { days } = weekOf(week);
   const grouped = byDay(sessions, days);
   const today = clubDate(now);
-  const link = (d: string) => `${basePath}?week=${d}`;
+  const link = (d: string) => `${basePath}?week=${d}${view ? "&view=" + encodeURIComponent(view) : ""}`;
   return (
     <div>
       <div className="row" style={{ marginBottom: 16 }}>
         <h2 style={{ margin: 0 }}>{fmtDay(days[0], { month: "long", day: "numeric" })} – {fmtDay(days[6], { month: "long", day: "numeric", year: "numeric" })}</h2>
         <div className="actions">
           <Link className="btn btn-ghost btn-sm" href={link(addDays(days[0], -7))}>← Previous week</Link>
-          {!days.includes(today) && <Link className="btn btn-ghost btn-sm" href={basePath}>This week</Link>}
+          {!days.includes(today) && <Link className="btn btn-ghost btn-sm" href={view ? `${basePath}?view=${encodeURIComponent(view)}` : basePath}>This week</Link>}
           <Link className="btn btn-ghost btn-sm" href={link(addDays(days[0], 7))}>Next week →</Link>
         </div>
       </div>
